@@ -1,4 +1,6 @@
 from pathlib import Path
+import re
+import time
 from urllib.parse import urlparse
 from bs4 import BeautifulSoup
 from google import genai
@@ -42,7 +44,7 @@ UI_TEXTS = {
         "text_warning": "Bitte füge zuerst einen Artikel-Text ein.",
         "missing_key": "GEMINI_API_KEY fehlt in den Streamlit Secrets.",
         "spinner": "Prüfe Artikel …",
-        "expander_title": "Ausgelesene Struktur anzeigen (H1–H3 & Links)",
+        "expander_title": "Ausgelesene Struktur anzeigen (H1–H3, Autor & Links)",
         "output_lang": "Deutsch",
     },
     "cs": {
@@ -70,7 +72,7 @@ UI_TEXTS = {
         "text_warning": "Nejprve prosím vložte text článku.",
         "missing_key": "V Streamlit Secrets chybí GEMINI_API_KEY.",
         "spinner": "Kontroluji článek …",
-        "expander_title": "Zobrazit načtenou strukturu (H1–H3 a odkazy)",
+        "expander_title": "Zobrazit načtenou strukturu (H1–H3, autor a odkazy)",
         "output_lang": "češtině",
     },
     "pl": {
@@ -100,7 +102,7 @@ UI_TEXTS = {
         "text_warning": "Najpierw wklej tekst artykułu.",
         "missing_key": "Brak GEMINI_API_KEY w Streamlit Secrets.",
         "spinner": "Sprawdzam artykuł …",
-        "expander_title": "Pokaż odczytaną strukturę (H1–H3 i linki)",
+        "expander_title": "Pokaż odczytaną strukturę (H1–H3, autor i linki)",
         "output_lang": "polsku",
     },
     "en": {
@@ -130,7 +132,7 @@ UI_TEXTS = {
         "text_warning": "Please paste an article text first.",
         "missing_key": "GEMINI_API_KEY is missing in Streamlit Secrets.",
         "spinner": "Checking article …",
-        "expander_title": "Show extracted structure (H1–H3 & links)",
+        "expander_title": "Show extracted structure (H1–H3, author & links)",
         "output_lang": "English",
     },
 }
@@ -140,6 +142,7 @@ DEFAULT_GUIDELINES = """
 - Genau eine H1, logische H2/H3-Hierarchie.
 - Mindestens 2–3 interne Links mit sprechenden Ankertexten.
 - Klare W-Fragen, präzise lokale Entitäten (DE/CZ/PL) und kein semantisches Rauschen für GEO.
+- Autorenname bzw. Autorenprofil für E-E-A-T pflegen.
 - Keine Tippfehler oder unnatürlichen Übersetzungen.
 """.strip()
 
@@ -186,13 +189,29 @@ def fetch_url_data(url: str):
     resp.raise_for_status()
     soup = BeautifulSoup(resp.text, "html.parser")
 
-    # 1. Globale Nicht-Inhalts-Bereiche entfernen
+    # 1. Autoren-Erkennung VOR dem Entfernen von <script>-Tags (wegen JSON-LD)
+    author_info = "Nicht gefunden"
+    meta_author = soup.find("meta", attrs={"name": "author"})
+    if meta_author and meta_author.get("content", "").strip():
+        author_info = meta_author["content"].strip()
+    else:
+        for script in soup.find_all("script", type="application/ld+json"):
+            if script.string and '"author"' in script.string.lower():
+                match = re.search(
+                    r'"author"\s*:\s*\{[^}]*"name"\s*:\s*"([^"]+)"',
+                    script.string,
+                )
+                if match:
+                    author_info = f"{match.group(1)} (aus Schema/JSON-LD)"
+                    break
+
+    # 2. Globale Nicht-Inhalts-Bereiche entfernen
     for tag in soup(
         ["script", "style", "noscript", "svg", "nav", "footer", "aside"]
     ):
         tag.decompose()
 
-    # 2. Typische Teaser- / "Mehr zum Thema"-Boxen anhand von class/id entfernen
+    # 3. Typische Teaser- / "Mehr zum Thema"-Boxen entfernen
     noise_keywords = [
         "related",
         "teaser",
@@ -212,11 +231,25 @@ def fetch_url_data(url: str):
         if any(k in classes or k in el_id for k in noise_keywords):
             el.decompose()
 
+    # 4. Fallback: Autorenprofil über HTML-Klassen prüfen
+    if author_info == "Nicht gefunden":
+        author_el = soup.find(
+            class_=lambda c: c
+            and any(
+                k in " ".join(c).lower() if isinstance(c, list) else k in c.lower()
+                for k in ["author", "byline", "autor"]
+            )
+        )
+        if author_el:
+            author_text = author_el.get_text(" ", strip=True)
+            if author_text:
+                author_info = author_text[:120]
+
     title = soup.title.get_text(strip=True) if soup.title else ""
     meta_tag = soup.find("meta", attrs={"name": "description"})
     meta_desc = meta_tag.get("content", "").strip() if meta_tag else ""
 
-    # 3. Nur im eigentlichen Artikel-Container suchen
+    # 5. Nur im eigentlichen Artikel-Container suchen
     main = soup.find("article") or soup.find("main") or soup.body
 
     headings = []
@@ -246,6 +279,7 @@ def fetch_url_data(url: str):
     return {
         "title": title,
         "meta_desc": meta_desc,
+        "author": author_info,
         "headings": headings,
         "internal_links": internal_links[:30],
         "external_links": external_links[:20],
@@ -297,6 +331,7 @@ if submitted:
         with st.expander(t["expander_title"]):
             st.markdown(f"**Title:** {data['title'] or '-'}")
             st.markdown(f"**Meta-Description:** {data['meta_desc'] or '-'}")
+            st.markdown(f"**Author:** {data['author']}")
             st.markdown("**Headings:**\n```text\n" + headings_block + "\n```")
             st.markdown(
                 f"**Internal Links ({len(data['internal_links'])}):**\n```text\n"
@@ -309,6 +344,7 @@ if submitted:
         - URL: {url_input}
         - Title: {data['title']}
         - Meta-Description: {data['meta_desc']}
+        - Author / Autorenprofil: {data['author']}
         - Focus Keyword/Region: {keyword}
         - Headings (H1–H3):
 {headings_block}
@@ -327,6 +363,7 @@ if submitted:
         - Language: {lang}
         - Title/H1: {title}
         - Meta-Description: {meta_desc}
+        - Author / Autorenprofil: Nicht separat angegeben (falls im Text kein Autor steht, als fehlend anmerken)
         - Focus Keyword/Region: {keyword}
         - Article Text:
 {article_text[:12000]}
@@ -356,25 +393,46 @@ if submitted:
     ARTICLE DATA:
     {context}
 
-    Hinweis zur Überschriften-Prüfung: Am Ende des HTML-Textes können gelegentlich Teaser-Überschriften für „Passende Artikel“, „Weitere Events“ oder ähnliche Empfehlungsboxen stehen. Werte diese NICHT als Fehler in der H1–H3-Hierarchie des eigentlichen Artikels.
+    Wichtige Prüfhinweise:
+    - Am Ende des HTML-Textes können gelegentlich Teaser-Überschriften für „Passende Artikel“, „Weitere Events“ oder ähnliche Empfehlungsboxen stehen. Werte diese NICHT als Fehler in der H1–H3-Hierarchie des eigentlichen Artikels.
+    - Prüfe explizit, ob ein Autorenname bzw. Autorenprofil vorhanden ist (E-E-A-T). Falls „Nicht gefunden“ (oder im Entwurf fehlend), kritisiere das klar als fehlendes Vertrauenssignal.
 
     Gliedere dein Feedback in genau diese 5 Punkte:
     1. Ampel (Grün / Gelb / Rot) + kurze Begründung.
-    2. Verstöße & Abweichungen (konkret zitieren, inkl. Entitäten & semantischem Rauschen).
+    2. Verstöße & Abweichungen (konkret zitieren, inkl. Entitäten, semantischem Rauschen & Autorenprofil).
     3. Überschriften-Struktur (H1–H3) inkl. Verbesserungsvorschlägen.
     4. Interne & externe Verlinkung inkl. konkreter Link-Ideen.
     5. SEO- & GEO-Optimierung (inkl. Meta-Description-Vorschlag max. 155 Zeichen).
     """
 
-    try:
-        with st.spinner(t["spinner"]):
-            response = client.models.generate_content(
-                model=model_name,
-                contents=prompt,
-            )
+    response = None
+    last_error = None
+    max_retries = 3
+
+    with st.spinner(t["spinner"]):
+        for attempt in range(max_retries):
+            try:
+                response = client.models.generate_content(
+                    model=model_name,
+                    contents=prompt,
+                )
+                break
+            except errors.APIError as e:
+                last_error = e
+                if e.code in (429, 500, 503) and attempt < max_retries - 1:
+                    time.sleep(2 * (attempt + 1))  # 2 Sek., dann 4 Sek. warten
+                    continue
+                break
+            except Exception as e:
+                last_error = e
+                break
+
+    if response is not None:
         st.markdown("---")
         st.markdown(response.text)
-    except errors.APIError as e:
-        st.error(f"Gemini-API-Fehler ({e.code}): {e.message}")
-    except Exception as e:
-        st.error(f"Fehler: {e}")
+    elif isinstance(last_error, errors.APIError):
+        st.error(
+            f"Gemini-API-Fehler ({last_error.code}): {last_error.message}"
+        )
+    else:
+        st.error(f"Fehler: {last_error}")
