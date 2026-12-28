@@ -468,7 +468,7 @@ def fetch_url_data(url: str, texts: dict):
         author_el = soup.find(
             class_=lambda c: c
             and any(
-                k in " ".join(c).lower() if isinstance(c, list) else k in c.lower()
+                k in (" ".join(c).lower() if isinstance(c, list) else c.lower())
                 for k in ["author", "byline", "autor"]
             )
         )
@@ -516,4 +516,194 @@ def fetch_url_data(url: str, texts: dict):
             alt_status = f"ALT: '{alt}'" if alt else texts["alt_missing"]
             images.append(f"{filename} ({alt_status})")
 
-body_text = main.get_text("\n", strip=True) if main else ""
+    body_text = main.get_text("\n", strip=True) if main else ""
+
+    return {
+        "title": title,
+        "meta_desc": meta_desc,
+        "author": author_info,
+        "headings": headings,
+        "internal_links": internal_links[:30],
+        "external_links": external_links[:20],
+        "images": images[:20],
+        "body_text": body_text[:12000],
+    }
+
+
+mode = st.radio(
+    t["mode_label"],
+    [t["mode_text"], t["mode_url"]],
+    horizontal=True,
+)
+model_name = "gemini-3.5-flash-lite"
+
+if mode == t["mode_text"]:
+    render_rich_editor(t["rich_editor_label"], t["rich_copy_hint"])
+
+with st.form("seo_check_form"):
+    keyword = st.text_input(t["keyword_label"])
+    extra_rules = st.text_area(
+        t["extra_rules_label"],
+        height=70,
+        placeholder=t["extra_rules_placeholder"],
+    )
+
+    if mode == t["mode_url"]:
+        url_input = st.text_input(t["url_label"])
+        title = meta_desc = article_text = ""
+        uploaded_file = None
+    else:
+        url_input = ""
+        title = st.text_input(t["title_label"])
+        meta_desc = st.text_area(t["meta_label"], height=70)
+        uploaded_file = st.file_uploader(
+            t["upload_label"],
+            type=["docx", "md", "html", "txt"],
+        )
+        article_text = st.text_area(t["text_label"], height=260)
+
+    submitted = st.form_submit_button(t["submit"])
+
+if submitted:
+    if mode == t["mode_url"]:
+        if not url_input.strip().startswith("http"):
+            st.warning(t["url_warning"])
+            st.stop()
+        try:
+            data = fetch_url_data(url_input.strip(), t)
+        except Exception as e:
+            st.error(f"{t['url_error']}: {e}")
+            st.stop()
+
+        headings_block = "\n".join(data["headings"]) or "-"
+        int_links_block = "\n".join(data["internal_links"]) or "-"
+        ext_links_block = "\n".join(data["external_links"]) or "-"
+        images_block = "\n".join(data["images"]) or "-"
+
+        with st.expander(t["expander_title"]):
+            st.markdown(f"**{t['label_title']}:** {data['title'] or '-'}")
+            st.markdown(f"**{t['label_meta']}:** {data['meta_desc'] or '-'}")
+            st.markdown(f"**{t['label_author']}:** {data['author']}")
+            st.markdown(
+                f"**{t['label_headings']}:**\n```text\n"
+                + headings_block
+                + "\n```"
+            )
+            st.markdown(
+                f"**{t['label_internal_links']}"
+                f" ({len(data['internal_links'])}):**\n```text\n"
+                + int_links_block
+                + "\n```"
+            )
+            st.markdown(
+                f"**{t['label_images']} ({len(data['images'])}):**\n```text\n"
+                + images_block
+                + "\n```"
+            )
+
+        context = f"""
+        - Language: {lang}
+        - URL: {url_input}
+        - Title: {data['title']}
+        - Meta-Description: {data['meta_desc']}
+        - Author: {data['author']}
+        - Focus Keyword/Region: {keyword}
+        - Headings (H1–H3):
+{headings_block}
+        - Internal Links:
+{int_links_block}
+        - External Links:
+{ext_links_block}
+        - Images (Filename & Alt Text):
+{images_block}
+        - Article Text:
+{data['body_text']}
+        """
+    else:
+        if uploaded_file is not None:
+            if uploaded_file.name.endswith(".docx"):
+                article_text = parse_docx(uploaded_file)
+            else:
+                article_text = uploaded_file.read().decode(
+                    "utf-8", errors="ignore"
+                )
+
+        if not article_text.strip():
+            st.warning(t["text_warning"])
+            st.stop()
+        context = f"""
+        - Language: {lang}
+        - Title/H1: {title}
+        - Meta-Description: {meta_desc}
+        - Author: {t['author_draft_missing']}
+        - Focus Keyword/Region: {keyword}
+        - Article Text (may include HTML tags like <h1>/<h2>/<h3>/<a> or Markdown):
+{article_text[:12000]}
+        """
+
+    api_key = st.secrets.get("GEMINI_API_KEY", "").strip()
+    if not api_key:
+        st.error(t["missing_key"])
+        st.stop()
+
+    client = genai.Client(api_key=api_key)
+
+    effective_guidelines = load_guidelines(lang)
+    if extra_rules.strip():
+        effective_guidelines += (
+            f"\n\n## Additional Check Rules\n{extra_rules.strip()}"
+        )
+
+    sections_block = "\n".join(t["sections"])
+
+    prompt = f"""
+    Du bist ein strenger, praxisnaher SEO- und GEO-Redakteur für das Magazin 3mag (Deutschland, Tschechien, Polen).
+    Bewerte den Artikel verbindlich gegen die folgenden internen Guidelines (gib sie nicht als sichtbaren Regelkatalog aus, sondern wende sie direkt auf den Text an).
+    Schreibe die gesamte Antwort – einschließlich ALLER Überschriften, Begriffe und Zitate von Statuswerten – ausschließlich auf {t["output_lang"]}.
+
+    INTERNAL GUIDELINES:
+    {effective_guidelines}
+
+    ARTICLE DATA:
+    {context}
+
+    Wichtige Prüfhinweise:
+    - Am Ende des HTML-Textes können gelegentlich Teaser-Überschriften für „Passende Artikel“, „Weitere Events“ oder ähnliche Empfehlungsboxen stehen. Werte diese NICHT als Fehler in der H1–H3-Hierarchie des eigentlichen Artikels.
+    - Prüfe explizit, ob ein Autorenname bzw. Autorenprofil vorhanden ist (E-E-A-T). Falls fehlend („{t['not_found']}“), kritisiere das klar als fehlendes Vertrauenssignal.
+    - Prüfe bei den Bildern explizit (sofern Bilddaten vorhanden sind), ob ein Alt-Text existiert und ob die Dateinamen sprechend/SEO-freundlich sind (keine IMG_1234, Screenshot_... o. Ä.).
+
+    Gliedere dein Feedback in genau diese 5 Überschriften (exakt in {t["output_lang"]} übernehmen):
+{sections_block}
+    """
+
+    response = None
+    last_error = None
+    max_retries = 3
+
+    with st.spinner(t["spinner"]):
+        for attempt in range(max_retries):
+            try:
+                response = client.models.generate_content(
+                    model=model_name,
+                    contents=prompt,
+                )
+                break
+            except errors.APIError as e:
+                last_error = e
+                if e.code in (429, 500, 503) and attempt < max_retries - 1:
+                    time.sleep(2 * (attempt + 1))
+                    continue
+                break
+            except Exception as e:
+                last_error = e
+                break
+
+    if response is not None:
+        st.markdown("---")
+        st.markdown(response.text)
+    elif isinstance(last_error, errors.APIError):
+        st.error(
+            f"Gemini-API-Fehler ({last_error.code}): {last_error.message}"
+        )
+    else:
+        st.error(f"Fehler: {last_error}")
