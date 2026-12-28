@@ -66,10 +66,22 @@
     });
 
     let initialized = false;
+    let labels = {
+      button: "Inhalt für Prüfung übernehmen",
+      applied: "Übernommen.",
+      empty: "Editor ist leer."
+    };
+
     window.addEventListener("message", function (event) {
       const msg = event.data;
       if (!msg || msg.type !== "streamlit:render") return;
       const args = msg.args || {};
+
+      if (args.labels) {
+        labels = Object.assign(labels, args.labels);
+        document.getElementById("sync-btn").textContent = labels.button;
+      }
+
       if (!initialized && typeof args.initial_html === "string" && args.initial_html.trim()) {
         quill.root.innerHTML = args.initial_html;
         initialized = true;
@@ -81,7 +93,7 @@
       const text = quill.getText().trim();
       const html = text ? quill.root.innerHTML.trim() : "";
       setComponentValue(html);
-      document.getElementById("status").textContent = text ? "Übernommen." : "Editor ist leer.";
+      document.getElementById("status").textContent = text ? labels.applied : labels.empty;
       setFrameHeight(document.body.scrollHeight + 12);
     });
 
