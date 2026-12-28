@@ -3,6 +3,7 @@ import re
 import time
 from urllib.parse import urlparse
 from bs4 import BeautifulSoup
+from docx import Document
 from google import genai
 from google.genai import errors
 import requests
@@ -19,7 +20,7 @@ UI_TEXTS = {
         "title": "SEO- & GEO-Artikel-Check",
         "subtitle": (
             "Prüfe Entwürfe oder Live-Artikel gegen Überschriften, interne"
-            " Links, SEO und GEO."
+            " Links, Bilder, SEO und GEO."
         ),
         "password_label": "Team-Passwort",
         "mode_label": "Was möchtest du prüfen?",
@@ -35,8 +36,11 @@ UI_TEXTS = {
         "url_label": "Artikel-URL (z. B. https://3mag.eu/de/...)",
         "title_label": "Title / Überschrift (H1)",
         "meta_label": "Meta-Description (optional)",
+        "upload_label": (
+            "Optional: Word-Entwurf (.docx) oder HTML/Markdown hochladen"
+        ),
         "text_label": (
-            "Artikel-Text (gerne mit ## H2-Überschriften & [Linktext](URL))"
+            "Artikel-Text (HTML, Markdown mit ## H2 oder oben .docx hochladen)"
         ),
         "submit": "Artikel prüfen",
         "url_warning": "Bitte gib eine gültige URL mit https:// ein.",
@@ -44,12 +48,16 @@ UI_TEXTS = {
         "text_warning": "Bitte füge zuerst einen Artikel-Text ein.",
         "missing_key": "GEMINI_API_KEY fehlt in den Streamlit Secrets.",
         "spinner": "Prüfe Artikel …",
-        "expander_title": "Ausgelesene Struktur anzeigen (H1–H3, Autor & Links)",
+        "expander_title": (
+            "Ausgelesene Struktur anzeigen (H1–H3, Autor, Bilder & Links)"
+        ),
         "label_title": "Title",
         "label_meta": "Meta-Description",
         "label_author": "Autor",
         "label_headings": "Überschriften",
         "label_internal_links": "Interne Links",
+        "label_images": "Bilder",
+        "alt_missing": "ALT: FEHLT!",
         "not_found": "Nicht gefunden",
         "author_schema_suffix": "aus Schema/JSON-LD",
         "author_draft_missing": (
@@ -61,7 +69,7 @@ UI_TEXTS = {
             "1. Ampel (Grün / Gelb / Rot) + kurze Begründung",
             (
                 "2. Verstöße & Abweichungen (konkret zitieren, inkl. Entitäten,"
-                " semantischem Rauschen & Autorenprofil)"
+                " semantischem Rauschen, Bildern & Autorenprofil)"
             ),
             "3. Überschriften-Struktur (H1–H3) inkl. Verbesserungsvorschlägen",
             "4. Interne & externe Verlinkung inkl. konkreter Link-Ideen",
@@ -75,7 +83,7 @@ UI_TEXTS = {
         "title": "SEO a GEO kontrola článku",
         "subtitle": (
             "Zkontrolujte koncepty nebo živé články (nadpisy, interní odkazy,"
-            " SEO a GEO)."
+            " obrázky, SEO a GEO)."
         ),
         "password_label": "Týmové heslo",
         "mode_label": "Co chcete zkontrolovat?",
@@ -87,8 +95,11 @@ UI_TEXTS = {
         "url_label": "URL článku (např. https://3mag.eu/cs/...)",
         "title_label": "Title / nadpis (H1)",
         "meta_label": "Meta description (volitelné)",
+        "upload_label": (
+            "Volitelné: Nahrát koncept z Wordu (.docx) nebo HTML/Markdown"
+        ),
         "text_label": (
-            "Text článku (ideálně včetně ## H2 nadpisů a [odkaz](URL))"
+            "Text článku (HTML, Markdown s ## H2 nebo nahrajte .docx výše)"
         ),
         "submit": "Zkontrolovat článek",
         "url_warning": "Zadejte prosím platnou URL začínající na https://.",
@@ -96,12 +107,16 @@ UI_TEXTS = {
         "text_warning": "Nejprve prosím vložte text článku.",
         "missing_key": "V Streamlit Secrets chybí GEMINI_API_KEY.",
         "spinner": "Kontroluji článek …",
-        "expander_title": "Zobrazit načtenou strukturu (H1–H3, autor a odkazy)",
+        "expander_title": (
+            "Zobrazit načtenou strukturu (H1–H3, autor, obrázky a odkazy)"
+        ),
         "label_title": "Title",
         "label_meta": "Meta description",
         "label_author": "Autor",
         "label_headings": "Nadpisy",
         "label_internal_links": "Interní odkazy",
+        "label_images": "Obrázky",
+        "alt_missing": "ALT: CHYBÍ!",
         "not_found": "Nenalezeno",
         "author_schema_suffix": "ze Schema/JSON-LD",
         "author_draft_missing": (
@@ -112,7 +127,7 @@ UI_TEXTS = {
             "1. Semafor (Zelená / Žlutá / Červená) + stručné zdůvodnění",
             (
                 "2. Chyby a odchylky (konkrétně citovat, vč. entit,"
-                " sémantického šumu a profilu autora)"
+                " sémantického šumu, obrázků a profilu autora)"
             ),
             "3. Struktura nadpisů (H1–H3) vč. návrhů na zlepšení",
             "4. Interní a externí prolinkování vč. konkrétních tipů na odkazy",
@@ -126,7 +141,7 @@ UI_TEXTS = {
         "title": "Kontrola SEO i GEO artykułu",
         "subtitle": (
             "Sprawdź szkice lub opublikowane artykuły pod kątem nagłówków,"
-            " linków wewnętrznych, SEO i GEO."
+            " linków wewnętrznych, obrazów, SEO i GEO."
         ),
         "password_label": "Hasło zespołu",
         "mode_label": "Co chcesz sprawdzić?",
@@ -140,8 +155,11 @@ UI_TEXTS = {
         "url_label": "Adres URL artykułu (np. https://3mag.eu/pl/...)",
         "title_label": "Title / nagłówek (H1)",
         "meta_label": "Meta description (opcjonalnie)",
+        "upload_label": (
+            "Opcjonalnie: prześlij szkic Word (.docx) lub HTML/Markdown"
+        ),
         "text_label": (
-            "Tekst artykułu (najlepiej z ## nagłówkami H2 i [link](URL))"
+            "Tekst artykułu (HTML, Markdown z ## H2 lub prześlij .docx wyżej)"
         ),
         "submit": "Sprawdź artykuł",
         "url_warning": "Podaj poprawny adres URL zaczynający się od https://.",
@@ -149,12 +167,16 @@ UI_TEXTS = {
         "text_warning": "Najpierw wklej tekst artykułu.",
         "missing_key": "Brak GEMINI_API_KEY w Streamlit Secrets.",
         "spinner": "Sprawdzam artykuł …",
-        "expander_title": "Pokaż odczytaną strukturę (H1–H3, autor i linki)",
+        "expander_title": (
+            "Pokaż odczytaną strukturę (H1–H3, autor, obrazy i linki)"
+        ),
         "label_title": "Title",
         "label_meta": "Meta description",
         "label_author": "Autor",
         "label_headings": "Nagłówki",
         "label_internal_links": "Linki wewnętrzne",
+        "label_images": "Obrazy",
+        "alt_missing": "ALT: BRAK!",
         "not_found": "Nie znaleziono",
         "author_schema_suffix": "ze Schema/JSON-LD",
         "author_draft_missing": (
@@ -166,7 +188,7 @@ UI_TEXTS = {
             "1. Ocena (Zielona / Żółta / Czerwona) + krótkie uzasadnienie",
             (
                 "2. Błędy i odchylenia (z konkretnymi cytatami, w tym encje,"
-                " szum semantyczny i profil autora)"
+                " szum semantyczny, obrazy i profil autora)"
             ),
             "3. Struktura nagłówków (H1–H3) wraz z propozycjami poprawek",
             (
@@ -182,8 +204,8 @@ UI_TEXTS = {
     "en": {
         "title": "SEO & GEO Article Check",
         "subtitle": (
-            "Check drafts or live articles for headings, internal links, SEO,"
-            " and GEO."
+            "Check drafts or live articles for headings, internal links,"
+            " images, SEO, and GEO."
         ),
         "password_label": "Team password",
         "mode_label": "What would you like to check?",
@@ -197,8 +219,11 @@ UI_TEXTS = {
         "url_label": "Article URL (e.g. https://3mag.eu/en/...)",
         "title_label": "Title / Heading (H1)",
         "meta_label": "Meta description (optional)",
+        "upload_label": (
+            "Optional: Upload Word draft (.docx) or HTML/Markdown"
+        ),
         "text_label": (
-            "Article text (ideally with ## H2 headings & [link text](URL))"
+            "Article text (HTML, Markdown with ## H2, or upload .docx above)"
         ),
         "submit": "Check article",
         "url_warning": "Please enter a valid URL starting with https://.",
@@ -206,12 +231,16 @@ UI_TEXTS = {
         "text_warning": "Please paste an article text first.",
         "missing_key": "GEMINI_API_KEY is missing in Streamlit Secrets.",
         "spinner": "Checking article …",
-        "expander_title": "Show extracted structure (H1–H3, author & links)",
+        "expander_title": (
+            "Show extracted structure (H1–H3, author, images & links)"
+        ),
         "label_title": "Title",
         "label_meta": "Meta description",
         "label_author": "Author",
         "label_headings": "Headings",
         "label_internal_links": "Internal links",
+        "label_images": "Images",
+        "alt_missing": "ALT: MISSING!",
         "not_found": "Not found",
         "author_schema_suffix": "from Schema/JSON-LD",
         "author_draft_missing": (
@@ -223,7 +252,7 @@ UI_TEXTS = {
             "1. Traffic Light (Green / Yellow / Red) + brief rationale",
             (
                 "2. Issues & Deviations (quote specifically, incl. entities,"
-                " semantic noise & author profile)"
+                " semantic noise, images & author profile)"
             ),
             "3. Heading Structure (H1–H3) incl. improvement suggestions",
             "4. Internal & External Linking incl. concrete link ideas",
@@ -241,6 +270,7 @@ DEFAULT_GUIDELINES = """
 - Mindestens 2–3 interne Links mit sprechenden Ankertexten.
 - Klare W-Fragen, präzise lokale Entitäten (DE/CZ/PL) und kein semantisches Rauschen für GEO.
 - Autorenname bzw. Autorenprofil für E-E-A-T pflegen.
+- Bilder mit Alt-Text und sprechenden Dateinamen.
 - Keine Tippfehler oder unnatürlichen Übersetzungen.
 """.strip()
 
@@ -279,6 +309,25 @@ def load_guidelines(lang_code: str) -> str:
             if content:
                 return content
     return DEFAULT_GUIDELINES
+
+
+def parse_docx(uploaded_file) -> str:
+    doc = Document(uploaded_file)
+    lines = []
+    for p in doc.paragraphs:
+        text = p.text.strip()
+        if not text:
+            continue
+        style = p.style.name.lower() if p.style and p.style.name else ""
+        if "heading 1" in style or "überschrift 1" in style:
+            lines.append(f"# {text}")
+        elif "heading 2" in style or "überschrift 2" in style:
+            lines.append(f"## {text}")
+        elif "heading 3" in style or "überschrift 3" in style:
+            lines.append(f"### {text}")
+        else:
+            lines.append(text)
+    return "\n\n".join(lines)
 
 
 def fetch_url_data(url: str, texts: dict):
@@ -374,6 +423,18 @@ def fetch_url_data(url: str, texts: dict):
             elif href.startswith("http"):
                 external_links.append(f"{anchor} -> {href}")
 
+    # 6. Bilder (Dateiname & Alt-Text) auslesen
+    images = []
+    if main:
+        for img in main.find_all("img"):
+            src = img.get("src") or img.get("data-src") or ""
+            alt = (img.get("alt") or "").strip()
+            if not src:
+                continue
+            filename = urlparse(src).path.split("/")[-1] or src
+            alt_status = f"ALT: '{alt}'" if alt else texts["alt_missing"]
+            images.append(f"{filename} ({alt_status})")
+
     body_text = main.get_text("\n", strip=True) if main else ""
 
     return {
@@ -383,6 +444,7 @@ def fetch_url_data(url: str, texts: dict):
         "headings": headings,
         "internal_links": internal_links[:30],
         "external_links": external_links[:20],
+        "images": images[:20],
         "body_text": body_text[:12000],
     }
 
@@ -405,10 +467,15 @@ with st.form("seo_check_form"):
     if mode == t["mode_url"]:
         url_input = st.text_input(t["url_label"])
         title = meta_desc = article_text = ""
+        uploaded_file = None
     else:
         url_input = ""
         title = st.text_input(t["title_label"])
         meta_desc = st.text_area(t["meta_label"], height=70)
+        uploaded_file = st.file_uploader(
+            t["upload_label"],
+            type=["docx", "md", "html", "txt"],
+        )
         article_text = st.text_area(t["text_label"], height=300)
 
     submitted = st.form_submit_button(t["submit"])
@@ -427,6 +494,7 @@ if submitted:
         headings_block = "\n".join(data["headings"]) or "-"
         int_links_block = "\n".join(data["internal_links"]) or "-"
         ext_links_block = "\n".join(data["external_links"]) or "-"
+        images_block = "\n".join(data["images"]) or "-"
 
         with st.expander(t["expander_title"]):
             st.markdown(f"**{t['label_title']}:** {data['title'] or '-'}")
@@ -443,6 +511,11 @@ if submitted:
                 + int_links_block
                 + "\n```"
             )
+            st.markdown(
+                f"**{t['label_images']} ({len(data['images'])}):**\n```text\n"
+                + images_block
+                + "\n```"
+            )
 
         context = f"""
         - Language: {lang}
@@ -457,10 +530,20 @@ if submitted:
 {int_links_block}
         - External Links:
 {ext_links_block}
+        - Images (Filename & Alt Text):
+{images_block}
         - Article Text:
 {data['body_text']}
         """
     else:
+        if uploaded_file is not None:
+            if uploaded_file.name.endswith(".docx"):
+                article_text = parse_docx(uploaded_file)
+            else:
+                article_text = uploaded_file.read().decode(
+                    "utf-8", errors="ignore"
+                )
+
         if not article_text.strip():
             st.warning(t["text_warning"])
             st.stop()
@@ -503,6 +586,7 @@ if submitted:
     Wichtige Prüfhinweise:
     - Am Ende des HTML-Textes können gelegentlich Teaser-Überschriften für „Passende Artikel“, „Weitere Events“ oder ähnliche Empfehlungsboxen stehen. Werte diese NICHT als Fehler in der H1–H3-Hierarchie des eigentlichen Artikels.
     - Prüfe explizit, ob ein Autorenname bzw. Autorenprofil vorhanden ist (E-E-A-T). Falls fehlend („{t['not_found']}“), kritisiere das klar als fehlendes Vertrauenssignal.
+    - Prüfe bei den Bildern explizit (sofern Bilddaten vorhanden sind), ob ein Alt-Text existiert und ob die Dateinamen sprechend/SEO-freundlich sind (keine IMG_1234, Screenshot_... o. Ä.).
 
     Gliedere dein Feedback in genau diese 5 Überschriften (exakt in {t["output_lang"]} übernehmen):
 {sections_block}
