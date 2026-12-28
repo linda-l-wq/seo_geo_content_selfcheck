@@ -45,7 +45,31 @@ UI_TEXTS = {
         "missing_key": "GEMINI_API_KEY fehlt in den Streamlit Secrets.",
         "spinner": "Prüfe Artikel …",
         "expander_title": "Ausgelesene Struktur anzeigen (H1–H3, Autor & Links)",
+        "label_title": "Title",
+        "label_meta": "Meta-Description",
+        "label_author": "Autor",
+        "label_headings": "Überschriften",
+        "label_internal_links": "Interne Links",
+        "not_found": "Nicht gefunden",
+        "author_schema_suffix": "aus Schema/JSON-LD",
+        "author_draft_missing": (
+            "Nicht separat angegeben (falls im Text kein Autor steht, als"
+            " fehlend anmerken)"
+        ),
         "output_lang": "Deutsch",
+        "sections": [
+            "1. Ampel (Grün / Gelb / Rot) + kurze Begründung",
+            (
+                "2. Verstöße & Abweichungen (konkret zitieren, inkl. Entitäten,"
+                " semantischem Rauschen & Autorenprofil)"
+            ),
+            "3. Überschriften-Struktur (H1–H3) inkl. Verbesserungsvorschlägen",
+            "4. Interne & externe Verlinkung inkl. konkreter Link-Ideen",
+            (
+                "5. SEO- & GEO-Optimierung (inkl. Meta-Description-Vorschlag"
+                " max. 155 Zeichen)"
+            ),
+        ],
     },
     "cs": {
         "title": "SEO a GEO kontrola článku",
@@ -73,7 +97,30 @@ UI_TEXTS = {
         "missing_key": "V Streamlit Secrets chybí GEMINI_API_KEY.",
         "spinner": "Kontroluji článek …",
         "expander_title": "Zobrazit načtenou strukturu (H1–H3, autor a odkazy)",
+        "label_title": "Title",
+        "label_meta": "Meta description",
+        "label_author": "Autor",
+        "label_headings": "Nadpisy",
+        "label_internal_links": "Interní odkazy",
+        "not_found": "Nenalezeno",
+        "author_schema_suffix": "ze Schema/JSON-LD",
+        "author_draft_missing": (
+            "Neuvedeno samostatně (pokud v textu autor chybí, upozornit na to)"
+        ),
         "output_lang": "češtině",
+        "sections": [
+            "1. Semafor (Zelená / Žlutá / Červená) + stručné zdůvodnění",
+            (
+                "2. Chyby a odchylky (konkrétně citovat, vč. entit,"
+                " sémantického šumu a profilu autora)"
+            ),
+            "3. Struktura nadpisů (H1–H3) vč. návrhů na zlepšení",
+            "4. Interní a externí prolinkování vč. konkrétních tipů na odkazy",
+            (
+                "5. SEO a GEO optimalizace (vč. návrhu Meta description max."
+                " 155 znaků)"
+            ),
+        ],
     },
     "pl": {
         "title": "Kontrola SEO i GEO artykułu",
@@ -103,7 +150,34 @@ UI_TEXTS = {
         "missing_key": "Brak GEMINI_API_KEY w Streamlit Secrets.",
         "spinner": "Sprawdzam artykuł …",
         "expander_title": "Pokaż odczytaną strukturę (H1–H3, autor i linki)",
+        "label_title": "Title",
+        "label_meta": "Meta description",
+        "label_author": "Autor",
+        "label_headings": "Nagłówki",
+        "label_internal_links": "Linki wewnętrzne",
+        "not_found": "Nie znaleziono",
+        "author_schema_suffix": "ze Schema/JSON-LD",
+        "author_draft_missing": (
+            "Nie podano osobno (jeśli w tekście brak autora, wskaż to jako"
+            " brak)"
+        ),
         "output_lang": "polsku",
+        "sections": [
+            "1. Ocena (Zielona / Żółta / Czerwona) + krótkie uzasadnienie",
+            (
+                "2. Błędy i odchylenia (z konkretnymi cytatami, w tym encje,"
+                " szum semantyczny i profil autora)"
+            ),
+            "3. Struktura nagłówków (H1–H3) wraz z propozycjami poprawek",
+            (
+                "4. Linkowanie wewnętrzne i zewnętrzne wraz z konkretnymi"
+                " pomysłami"
+            ),
+            (
+                "5. Optymalizacja SEO i GEO (w tym propozycja Meta description"
+                " maks. 155 znaków)"
+            ),
+        ],
     },
     "en": {
         "title": "SEO & GEO Article Check",
@@ -133,7 +207,31 @@ UI_TEXTS = {
         "missing_key": "GEMINI_API_KEY is missing in Streamlit Secrets.",
         "spinner": "Checking article …",
         "expander_title": "Show extracted structure (H1–H3, author & links)",
+        "label_title": "Title",
+        "label_meta": "Meta description",
+        "label_author": "Author",
+        "label_headings": "Headings",
+        "label_internal_links": "Internal links",
+        "not_found": "Not found",
+        "author_schema_suffix": "from Schema/JSON-LD",
+        "author_draft_missing": (
+            "Not provided separately (if missing in the text, flag it as"
+            " missing)"
+        ),
         "output_lang": "English",
+        "sections": [
+            "1. Traffic Light (Green / Yellow / Red) + brief rationale",
+            (
+                "2. Issues & Deviations (quote specifically, incl. entities,"
+                " semantic noise & author profile)"
+            ),
+            "3. Heading Structure (H1–H3) incl. improvement suggestions",
+            "4. Internal & External Linking incl. concrete link ideas",
+            (
+                "5. SEO & GEO Optimization (incl. Meta description suggestion"
+                " max. 155 characters)"
+            ),
+        ],
     },
 }
 
@@ -183,14 +281,14 @@ def load_guidelines(lang_code: str) -> str:
     return DEFAULT_GUIDELINES
 
 
-def fetch_url_data(url: str):
+def fetch_url_data(url: str, texts: dict):
     headers = {"User-Agent": "Mozilla/5.0 (compatible; 3magSEOCheck/1.0)"}
     resp = requests.get(url, headers=headers, timeout=15)
     resp.raise_for_status()
     soup = BeautifulSoup(resp.text, "html.parser")
 
     # 1. Autoren-Erkennung VOR dem Entfernen von <script>-Tags (wegen JSON-LD)
-    author_info = "Nicht gefunden"
+    author_info = texts["not_found"]
     meta_author = soup.find("meta", attrs={"name": "author"})
     if meta_author and meta_author.get("content", "").strip():
         author_info = meta_author["content"].strip()
@@ -202,7 +300,9 @@ def fetch_url_data(url: str):
                     script.string,
                 )
                 if match:
-                    author_info = f"{match.group(1)} (aus Schema/JSON-LD)"
+                    author_info = (
+                        f"{match.group(1)} ({texts['author_schema_suffix']})"
+                    )
                     break
 
     # 2. Globale Nicht-Inhalts-Bereiche entfernen
@@ -232,7 +332,7 @@ def fetch_url_data(url: str):
             el.decompose()
 
     # 4. Fallback: Autorenprofil über HTML-Klassen prüfen
-    if author_info == "Nicht gefunden":
+    if author_info == texts["not_found"]:
         author_el = soup.find(
             class_=lambda c: c
             and any(
@@ -319,7 +419,7 @@ if submitted:
             st.warning(t["url_warning"])
             st.stop()
         try:
-            data = fetch_url_data(url_input.strip())
+            data = fetch_url_data(url_input.strip(), t)
         except Exception as e:
             st.error(f"{t['url_error']}: {e}")
             st.stop()
@@ -329,12 +429,17 @@ if submitted:
         ext_links_block = "\n".join(data["external_links"]) or "-"
 
         with st.expander(t["expander_title"]):
-            st.markdown(f"**Title:** {data['title'] or '-'}")
-            st.markdown(f"**Meta-Description:** {data['meta_desc'] or '-'}")
-            st.markdown(f"**Author:** {data['author']}")
-            st.markdown("**Headings:**\n```text\n" + headings_block + "\n```")
+            st.markdown(f"**{t['label_title']}:** {data['title'] or '-'}")
+            st.markdown(f"**{t['label_meta']}:** {data['meta_desc'] or '-'}")
+            st.markdown(f"**{t['label_author']}:** {data['author']}")
             st.markdown(
-                f"**Internal Links ({len(data['internal_links'])}):**\n```text\n"
+                f"**{t['label_headings']}:**\n```text\n"
+                + headings_block
+                + "\n```"
+            )
+            st.markdown(
+                f"**{t['label_internal_links']}"
+                f" ({len(data['internal_links'])}):**\n```text\n"
                 + int_links_block
                 + "\n```"
             )
@@ -344,7 +449,7 @@ if submitted:
         - URL: {url_input}
         - Title: {data['title']}
         - Meta-Description: {data['meta_desc']}
-        - Author / Autorenprofil: {data['author']}
+        - Author: {data['author']}
         - Focus Keyword/Region: {keyword}
         - Headings (H1–H3):
 {headings_block}
@@ -363,7 +468,7 @@ if submitted:
         - Language: {lang}
         - Title/H1: {title}
         - Meta-Description: {meta_desc}
-        - Author / Autorenprofil: Nicht separat angegeben (falls im Text kein Autor steht, als fehlend anmerken)
+        - Author: {t['author_draft_missing']}
         - Focus Keyword/Region: {keyword}
         - Article Text:
 {article_text[:12000]}
@@ -382,10 +487,12 @@ if submitted:
             f"\n\n## Additional Check Rules\n{extra_rules.strip()}"
         )
 
+    sections_block = "\n".join(t["sections"])
+
     prompt = f"""
     Du bist ein strenger, praxisnaher SEO- und GEO-Redakteur für das Magazin 3mag (Deutschland, Tschechien, Polen).
     Bewerte den Artikel verbindlich gegen die folgenden internen Guidelines (gib sie nicht als sichtbaren Regelkatalog aus, sondern wende sie direkt auf den Text an).
-    Schreibe die gesamte Antwort auf {t["output_lang"]}.
+    Schreibe die gesamte Antwort – einschließlich ALLER Überschriften, Begriffe und Zitate von Statuswerten – ausschließlich auf {t["output_lang"]}.
 
     INTERNAL GUIDELINES:
     {effective_guidelines}
@@ -395,14 +502,10 @@ if submitted:
 
     Wichtige Prüfhinweise:
     - Am Ende des HTML-Textes können gelegentlich Teaser-Überschriften für „Passende Artikel“, „Weitere Events“ oder ähnliche Empfehlungsboxen stehen. Werte diese NICHT als Fehler in der H1–H3-Hierarchie des eigentlichen Artikels.
-    - Prüfe explizit, ob ein Autorenname bzw. Autorenprofil vorhanden ist (E-E-A-T). Falls „Nicht gefunden“ (oder im Entwurf fehlend), kritisiere das klar als fehlendes Vertrauenssignal.
+    - Prüfe explizit, ob ein Autorenname bzw. Autorenprofil vorhanden ist (E-E-A-T). Falls fehlend („{t['not_found']}“), kritisiere das klar als fehlendes Vertrauenssignal.
 
-    Gliedere dein Feedback in genau diese 5 Punkte:
-    1. Ampel (Grün / Gelb / Rot) + kurze Begründung.
-    2. Verstöße & Abweichungen (konkret zitieren, inkl. Entitäten, semantischem Rauschen & Autorenprofil).
-    3. Überschriften-Struktur (H1–H3) inkl. Verbesserungsvorschlägen.
-    4. Interne & externe Verlinkung inkl. konkreter Link-Ideen.
-    5. SEO- & GEO-Optimierung (inkl. Meta-Description-Vorschlag max. 155 Zeichen).
+    Gliedere dein Feedback in genau diese 5 Überschriften (exakt in {t["output_lang"]} übernehmen):
+{sections_block}
     """
 
     response = None
