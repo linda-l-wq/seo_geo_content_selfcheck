@@ -7,34 +7,180 @@ import requests
 import streamlit as st
 
 st.set_page_config(
-    page_title="3mag SEO & GEO Check", page_icon="✅", layout="centered"
-)
-st.title("SEO- & GEO-Artikel-Check")
-st.write(
-    "Prüfe Entwürfe oder Live-Artikel gegen eure Redaktions-, SEO- und"
-    " GEO-Guidelines."
+    page_title="3mag SEO & GEO Check",
+    page_icon="✅",
+    layout="centered",
 )
 
+UI_TEXTS = {
+    "de": {
+        "title": "SEO- & GEO-Artikel-Check",
+        "subtitle": (
+            "Prüfe Entwürfe oder Live-Artikel gegen Überschriften, interne"
+            " Links, SEO und GEO."
+        ),
+        "password_label": "Team-Passwort",
+        "mode_label": "Was möchtest du prüfen?",
+        "mode_text": "Text / Entwurf einfügen",
+        "mode_url": "Live-URL prüfen",
+        "model_label": "Gemini-Modell",
+        "keyword_label": "Fokus-Keyword / Region (z. B. Veranstaltungen Görlitz)",
+        "extra_rules_label": (
+            "Zusätzliche Vorgaben nur für diesen Check (optional)"
+        ),
+        "extra_rules_placeholder": (
+            "z. B. Fokus auf Familien, Link zu Kategorie einbauen"
+        ),
+        "url_label": "Artikel-URL (z. B. https://3mag.eu/de/...)",
+        "title_label": "Title / Überschrift (H1)",
+        "meta_label": "Meta-Description (optional)",
+        "text_label": (
+            "Artikel-Text (gerne mit ## H2-Überschriften & [Linktext](URL))"
+        ),
+        "submit": "Artikel prüfen",
+        "url_warning": "Bitte gib eine gültige URL mit https:// ein.",
+        "url_error": "URL konnte nicht geladen werden",
+        "text_warning": "Bitte füge zuerst einen Artikel-Text ein.",
+        "missing_key": "GEMINI_API_KEY fehlt in den Streamlit Secrets.",
+        "spinner": "Prüfe Artikel …",
+        "expander_title": "Ausgelesene Struktur anzeigen (H1–H3 & Links)",
+        "output_lang": "Deutsch",
+    },
+    "cs": {
+        "title": "SEO a GEO kontrola článku",
+        "subtitle": (
+            "Zkontrolujte koncepty nebo živé články (nadpisy, interní odkazy,"
+            " SEO a GEO)."
+        ),
+        "password_label": "Týmové heslo",
+        "mode_label": "Co chcete zkontrolovat?",
+        "mode_text": "Vložit text / koncept",
+        "mode_url": "Zkontrolovat URL",
+        "model_label": "Model Gemini",
+        "keyword_label": "Hlavní klíčové slovo / region (např. akce Liberec)",
+        "extra_rules_label": "Doplňující pokyny jen pro tuto kontrolu (volitelné)",
+        "extra_rules_placeholder": "např. zaměření na rodiny, doplnit odkaz",
+        "url_label": "URL článku (např. https://3mag.eu/cs/...)",
+        "title_label": "Title / nadpis (H1)",
+        "meta_label": "Meta description (volitelné)",
+        "text_label": (
+            "Text článku (ideálně včetně ## H2 nadpisů a [odkaz](URL))"
+        ),
+        "submit": "Zkontrolovat článek",
+        "url_warning": "Zadejte prosím platnou URL začínající na https://.",
+        "url_error": "URL se nepodařilo načíst",
+        "text_warning": "Nejprve prosím vložte text článku.",
+        "missing_key": "V Streamlit Secrets chybí GEMINI_API_KEY.",
+        "spinner": "Kontroluji článek …",
+        "expander_title": "Zobrazit načtenou strukturu (H1–H3 a odkazy)",
+        "output_lang": "češtině",
+    },
+    "pl": {
+        "title": "Kontrola SEO i GEO artykułu",
+        "subtitle": (
+            "Sprawdź szkice lub opublikowane artykuły pod kątem nagłówków,"
+            " linków wewnętrznych, SEO i GEO."
+        ),
+        "password_label": "Hasło zespołu",
+        "mode_label": "Co chcesz sprawdzić?",
+        "mode_text": "Wklej tekst / szkic",
+        "mode_url": "Sprawdź URL",
+        "model_label": "Model Gemini",
+        "keyword_label": "Słowo kluczowe / region (np. wydarzenia Zgorzelec)",
+        "extra_rules_label": (
+            "Dodatkowe wytyczne tylko dla tego sprawdzenia (opcjonalnie)"
+        ),
+        "extra_rules_placeholder": "np. nacisk na rodziny, dodaj link",
+        "url_label": "Adres URL artykułu (np. https://3mag.eu/pl/...)",
+        "title_label": "Title / nagłówek (H1)",
+        "meta_label": "Meta description (opcjonalnie)",
+        "text_label": (
+            "Tekst artykułu (najlepiej z ## nagłówkami H2 i [link](URL))"
+        ),
+        "submit": "Sprawdź artykuł",
+        "url_warning": "Podaj poprawny adres URL zaczynający się od https://.",
+        "url_error": "Nie udało się pobrać adresu URL",
+        "text_warning": "Najpierw wklej tekst artykułu.",
+        "missing_key": "Brak GEMINI_API_KEY w Streamlit Secrets.",
+        "spinner": "Sprawdzam artykuł …",
+        "expander_title": "Pokaż odczytaną strukturę (H1–H3 i linki)",
+        "output_lang": "polsku",
+    },
+    "en": {
+        "title": "SEO & GEO Article Check",
+        "subtitle": (
+            "Check drafts or live articles for headings, internal links, SEO,"
+            " and GEO."
+        ),
+        "password_label": "Team password",
+        "mode_label": "What would you like to check?",
+        "mode_text": "Paste text / draft",
+        "mode_url": "Check live URL",
+        "model_label": "Gemini model",
+        "keyword_label": "Focus keyword / region (e.g. events Görlitz)",
+        "extra_rules_label": "Additional rules for this check only (optional)",
+        "extra_rules_placeholder": (
+            "e.g. focus on families, add link to category"
+        ),
+        "url_label": "Article URL (e.g. https://3mag.eu/en/...)",
+        "title_label": "Title / Heading (H1)",
+        "meta_label": "Meta description (optional)",
+        "text_label": (
+            "Article text (ideally with ## H2 headings & [link text](URL))"
+        ),
+        "submit": "Check article",
+        "url_warning": "Please enter a valid URL starting with https://.",
+        "url_error": "Could not load URL",
+        "text_warning": "Please paste an article text first.",
+        "missing_key": "GEMINI_API_KEY is missing in Streamlit Secrets.",
+        "spinner": "Checking article …",
+        "expander_title": "Show extracted structure (H1–H3 & links)",
+        "output_lang": "English",
+    },
+}
+
+DEFAULT_GUIDELINES = """
+- Einheitliche, zielgruppengerechte Anrede ohne Mischmasch.
+- Genau eine H1, logische H2/H3-Hierarchie.
+- Mindestens 2–3 interne Links mit sprechenden Ankertexten.
+- Klare W-Fragen, präzise lokale Entitäten (DE/CZ/PL) und kein semantisches Rauschen für GEO.
+- Keine Tippfehler oder unnatürlichen Übersetzungen.
+""".strip()
+
+lang = st.sidebar.selectbox(
+    "Sprache / Jazyk / Język / Language",
+    options=["de", "cs", "pl", "en"],
+    format_func=lambda x: {
+        "de": "Deutsch (DE)",
+        "cs": "Čeština (CS)",
+        "pl": "Polski (PL)",
+        "en": "English (EN)",
+    }[x],
+    index=0,
+)
+t = UI_TEXTS[lang]
+
+st.title(t["title"])
+st.write(t["subtitle"])
+
 if "APP_PASSWORD" in st.secrets:
-    pw = st.text_input("Team-Passwort", type="password")
+    pw = st.text_input(t["password_label"], type="password")
     if pw != st.secrets["APP_PASSWORD"]:
         st.stop()
 
-DEFAULT_GUIDELINES = """
-- Einheitliche Anrede: Du.
-- Genau eine H1, logische H2/H3-Struktur.
-- Mindestens 2–3 interne Links mit sprechenden Ankertexten.
-- Klare W-Fragen und lokale Entitäten (DE/CZ/PL) für GEO.
-""".strip()
-
 
 @st.cache_data(ttl=300)
-def load_guidelines() -> str:
-    path = Path(__file__).parent / "guidelines.md"
-    if path.exists():
-        content = path.read_text(encoding="utf-8").strip()
-        if content:
-            return content
+def load_guidelines(lang_code: str) -> str:
+    base_dir = Path(__file__).parent
+    candidates = [
+        base_dir / f"guidelines.{lang_code}.md",
+        base_dir / "guidelines.md",
+    ]
+    for path in candidates:
+        if path.exists():
+            content = path.read_text(encoding="utf-8").strip()
+            if content:
+                return content
     return DEFAULT_GUIDELINES
 
 
@@ -62,7 +208,7 @@ def fetch_url_data(url: str):
     external_links = []
     for a in soup.find_all("a", href=True):
         href = a["href"].strip()
-        anchor = a.get_text(" ", strip=True) or "[kein Ankertext]"
+        anchor = a.get_text(" ", strip=True) or "[no anchor]"
         parsed_href = urlparse(href)
         if href.startswith("/") or (
             base_domain and base_domain in parsed_href.netloc
@@ -84,137 +230,123 @@ def fetch_url_data(url: str):
     }
 
 
-base_guidelines = load_guidelines()
-with st.expander("Aktive Redaktions-Guidelines anzeigen"):
-    st.markdown(base_guidelines)
-
 mode = st.radio(
-    "Was möchtest du prüfen?",
-    ["Text / Entwurf einfügen", "Live-URL prüfen"],
+    t["mode_label"],
+    [t["mode_text"], t["mode_url"]],
     horizontal=True,
 )
 model_name = st.selectbox(
-    "Gemini-Modell",
+    t["model_label"],
     ["gemini-3.5-flash-lite", "gemini-2.5-flash"],
     index=0,
 )
 
 with st.form("seo_check_form"):
-    keyword = st.text_input(
-        "Fokus-Keyword / Region (z. B. Veranstaltungen Görlitz)"
-    )
+    keyword = st.text_input(t["keyword_label"])
     extra_rules = st.text_area(
-        "Zusätzliche Vorgaben nur für diesen Check (optional)",
+        t["extra_rules_label"],
         height=70,
-        placeholder="z. B. Fokus auf Familien, Link zu /de/kultur einbauen",
+        placeholder=t["extra_rules_placeholder"],
     )
 
-    if mode == "Live-URL prüfen":
-        url_input = st.text_input("Artikel-URL (z. B. https://3mag.eu/de/...)")
+    if mode == t["mode_url"]:
+        url_input = st.text_input(t["url_label"])
         title = meta_desc = article_text = ""
     else:
         url_input = ""
-        title = st.text_input("Title / Überschrift (H1)")
-        meta_desc = st.text_area("Meta-Description (optional)", height=70)
-        article_text = st.text_area(
-            "Artikel-Text (gerne mit ## H2-Überschriften & [Linktext](URL))",
-            height=300,
-        )
+        title = st.text_input(t["title_label"])
+        meta_desc = st.text_area(t["meta_label"], height=70)
+        article_text = st.text_area(t["text_label"], height=300)
 
-    submitted = st.form_submit_button("Artikel prüfen")
+    submitted = st.form_submit_button(t["submit"])
 
 if submitted:
-    if mode == "Live-URL prüfen":
+    if mode == t["mode_url"]:
         if not url_input.strip().startswith("http"):
-            st.warning("Bitte gib eine gültige URL mit https:// ein.")
+            st.warning(t["url_warning"])
             st.stop()
         try:
             data = fetch_url_data(url_input.strip())
         except Exception as e:
-            st.error(f"URL konnte nicht geladen werden: {e}")
+            st.error(f"{t['url_error']}: {e}")
             st.stop()
 
-        headings_block = "\n".join(data["headings"]) or "Keine H1–H3 gefunden"
-        int_links_block = (
-            "\n".join(data["internal_links"]) or "Keine internen Links gefunden"
-        )
-        ext_links_block = (
-            "\n".join(data["external_links"]) or "Keine externen Links gefunden"
-        )
+        headings_block = "\n".join(data["headings"]) or "-"
+        int_links_block = "\n".join(data["internal_links"]) or "-"
+        ext_links_block = "\n".join(data["external_links"]) or "-"
 
-        with st.expander("Ausgelesene Struktur anzeigen (H1–H3 & Links)"):
-            st.markdown(f"**Title:** {data['title'] or 'fehlt'}")
+        with st.expander(t["expander_title"]):
+            st.markdown(f"**Title:** {data['title'] or '-'}")
+            st.markdown(f"**Meta-Description:** {data['meta_desc'] or '-'}")
+            st.markdown("**Headings:**\n```text\n" + headings_block + "\n```")
             st.markdown(
-                f"**Meta-Description:** {data['meta_desc'] or 'fehlt'}"
-            )
-            st.markdown(
-                "**Überschriften:**\n```text\n" + headings_block + "\n```"
-            )
-            st.markdown(
-                f"**Interne Links ({len(data['internal_links'])}):**\n```text\n"
+                f"**Internal Links ({len(data['internal_links'])}):**\n```text\n"
                 + int_links_block
                 + "\n```"
             )
 
         context = f"""
+        - Language: {lang}
         - URL: {url_input}
         - Title: {data['title']}
         - Meta-Description: {data['meta_desc']}
-        - Fokus-Keyword/Region: {keyword}
-        - Überschriften (H1–H3):
+        - Focus Keyword/Region: {keyword}
+        - Headings (H1–H3):
 {headings_block}
-        - Interne Links:
+        - Internal Links:
 {int_links_block}
-        - Externe Links:
+        - External Links:
 {ext_links_block}
-        - Artikeltext:
+        - Article Text:
 {data['body_text']}
         """
     else:
         if not article_text.strip():
-            st.warning("Bitte füge zuerst einen Artikel-Text ein.")
+            st.warning(t["text_warning"])
             st.stop()
         context = f"""
+        - Language: {lang}
         - Title/H1: {title}
         - Meta-Description: {meta_desc}
-        - Fokus-Keyword/Region: {keyword}
-        - Artikeltext:
+        - Focus Keyword/Region: {keyword}
+        - Article Text:
 {article_text[:12000]}
         """
 
     api_key = st.secrets.get("GEMINI_API_KEY", "").strip()
     if not api_key:
-        st.error("GEMINI_API_KEY fehlt in den Streamlit Secrets.")
+        st.error(t["missing_key"])
         st.stop()
 
     client = genai.Client(api_key=api_key)
 
-    effective_guidelines = base_guidelines
+    effective_guidelines = load_guidelines(lang)
     if extra_rules.strip():
         effective_guidelines += (
-            f"\n\n## Zusatzvorgaben für diesen Check\n{extra_rules.strip()}"
+            f"\n\n## Additional Check Rules\n{extra_rules.strip()}"
         )
 
     prompt = f"""
     Du bist ein strenger, praxisnaher SEO- und GEO-Redakteur für das Magazin 3mag (Deutschland, Tschechien, Polen).
-    Bewerte den Artikel verbindlich gegen die folgenden Guidelines.
+    Bewerte den Artikel verbindlich gegen die folgenden internen Guidelines (gib sie nicht als sichtbaren Regelkatalog aus, sondern wende sie direkt auf den Text an).
+    Schreibe die gesamte Antwort auf {t["output_lang"]}.
 
-    GUIDELINES:
+    INTERNAL GUIDELINES:
     {effective_guidelines}
 
-    ARTIKELDATEN:
+    ARTICLE DATA:
     {context}
 
-    Gliedere dein Feedback in genau diese Punkte:
-    1. **Guideline-Ampel (Grün / Gelb / Rot)** + kurze Begründung.
-    2. **Verstöße & Abweichungen von den Guidelines** (konkret zitieren, falls etwas nicht passt).
-    3. **Überschriften-Struktur (H1–H3)** inkl. Verbesserungsvorschlägen.
-    4. **Interne & externe Verlinkung** inkl. konkreter Link-Ideen.
-    5. **SEO- & GEO-Optimierung** (inkl. Meta-Description-Vorschlag max. 155 Zeichen).
+    Gliedere dein Feedback in genau diese 5 Punkte:
+    1. Ampel (Grün / Gelb / Rot) + kurze Begründung.
+    2. Verstöße & Abweichungen (konkret zitieren, inkl. Entitäten & semantischem Rauschen).
+    3. Überschriften-Struktur (H1–H3) inkl. Verbesserungsvorschlägen.
+    4. Interne & externe Verlinkung inkl. konkreter Link-Ideen.
+    5. SEO- & GEO-Optimierung (inkl. Meta-Description-Vorschlag max. 155 Zeichen).
     """
 
     try:
-        with st.spinner("Prüfe Artikel gegen Guidelines …"):
+        with st.spinner(t["spinner"]):
             response = client.models.generate_content(
                 model=model_name,
                 contents=prompt,
@@ -224,4 +356,4 @@ if submitted:
     except errors.APIError as e:
         st.error(f"Gemini-API-Fehler ({e.code}): {e.message}")
     except Exception as e:
-        st.error(f"Unerwarteter Fehler: {e}")
+        st.error(f"Fehler: {e}")
