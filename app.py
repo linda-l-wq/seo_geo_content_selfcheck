@@ -43,6 +43,9 @@ UI_TEXTS = {
             "Formatierter Editor (Text aus Word/Docs/CMS einfügen – vor dem"
             " Prüfen auf „Inhalt für Prüfung übernehmen“ klicken)"
         ),
+        "editor_button": "Inhalt für Prüfung übernehmen",
+        "editor_applied": "Übernommen.",
+        "editor_empty": "Editor ist leer.",
         "submit": "Artikel prüfen",
         "url_warning": "Bitte gib eine gültige URL mit https:// ein.",
         "url_error": "URL konnte nicht geladen werden",
@@ -104,12 +107,18 @@ UI_TEXTS = {
         ),
         "rich_editor_label": (
             "Formátovaný editor (vložte text a před kontrolou klikněte na"
-            " „Inhalt für Prüfung übernehmen“)"
+            " „Převzít obsah ke kontrole“)"
         ),
+        "editor_button": "Převzít obsah ke kontrole",
+        "editor_applied": "Převzato.",
+        "editor_empty": "Editor je prázdný.",
         "submit": "Zkontrolovat článek",
         "url_warning": "Zadejte prosím platnou URL začínající na https://.",
         "url_error": "URL se nepodařilo načíst",
-        "text_warning": "Nejprve prosím vložte text článku nebo nahrajte soubor.",
+        "text_warning": (
+            "Nejprve prosím vložte text článku nebo nahrajte soubor a v"
+            " editoru klikněte na „Převzít obsah ke kontrole“."
+        ),
         "missing_key": "V Streamlit Secrets chybí GEMINI_API_KEY.",
         "spinner": "Kontroluji článek …",
         "expander_title": (
@@ -164,12 +173,18 @@ UI_TEXTS = {
         ),
         "rich_editor_label": (
             "Edytor formatowania (wklej tekst i przed sprawdzeniem kliknij"
-            " „Inhalt für Prüfung übernehmen”)"
+            " „Przekaż treść do sprawdzenia”)"
         ),
+        "editor_button": "Przekaż treść do sprawdzenia",
+        "editor_applied": "Przekazano.",
+        "editor_empty": "Edytor jest pusty.",
         "submit": "Sprawdź artykuł",
         "url_warning": "Podaj poprawny adres URL zaczynający się od https://.",
         "url_error": "Nie udało się pobrać adresu URL",
-        "text_warning": "Najpierw wklej tekst artykułu lub prześlij plik.",
+        "text_warning": (
+            "Najpierw wklej tekst artykułu lub prześlij plik i kliknij w"
+            " edytorze „Przekaż treść do sprawdzenia”."
+        ),
         "missing_key": "Brak GEMINI_API_KEY w Streamlit Secrets.",
         "spinner": "Sprawdzam artykuł …",
         "expander_title": (
@@ -227,13 +242,19 @@ UI_TEXTS = {
             "Optional: Upload Word draft (.docx) or HTML/Markdown"
         ),
         "rich_editor_label": (
-            "Rich-text editor (paste text and click “Inhalt für Prüfung"
-            " übernehmen” before checking)"
+            "Rich-text editor (paste text and click “Use content for check”"
+            " before checking)"
         ),
+        "editor_button": "Use content for check",
+        "editor_applied": "Applied.",
+        "editor_empty": "Editor is empty.",
         "submit": "Check article",
         "url_warning": "Please enter a valid URL starting with https://.",
         "url_error": "Could not load URL",
-        "text_warning": "Please paste an article text or upload a file first.",
+        "text_warning": (
+            "Please paste an article text or upload a file first and click"
+            " “Use content for check” in the editor."
+        ),
         "missing_key": "GEMINI_API_KEY is missing in Streamlit Secrets.",
         "spinner": "Checking article …",
         "expander_title": (
@@ -463,7 +484,18 @@ model_name = "gemini-3.5-flash-lite"
 editor_html = ""
 if mode == t["mode_text"]:
     st.caption(t["rich_editor_label"])
-    editor_html = _quill_component(initial_html="", key="quill_article") or ""
+    editor_html = (
+        _quill_component(
+            initial_html="",
+            labels={
+                "button": t["editor_button"],
+                "applied": t["editor_applied"],
+                "empty": t["editor_empty"],
+            },
+            key="quill_article",
+        )
+        or ""
+    )
 
 with st.form("seo_check_form"):
     keyword = st.text_input(t["keyword_label"])
