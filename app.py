@@ -516,4 +516,4 @@ def fetch_url_data(url: str, texts: dict):
             alt_status = f"ALT: '{alt}'" if alt else texts["alt_missing"]
             images.append(f"{filename} ({alt_status})")
 
-    body_text =
+body_text = main.get_text("\n", strip=True) if main else ""
