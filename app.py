@@ -23,7 +23,6 @@ UI_TEXTS = {
         "mode_label": "Was möchtest du prüfen?",
         "mode_text": "Text / Entwurf einfügen",
         "mode_url": "Live-URL prüfen",
-        "model_label": "Gemini-Modell",
         "keyword_label": "Fokus-Keyword / Region (z. B. Veranstaltungen Görlitz)",
         "extra_rules_label": (
             "Zusätzliche Vorgaben nur für diesen Check (optional)"
@@ -56,7 +55,6 @@ UI_TEXTS = {
         "mode_label": "Co chcete zkontrolovat?",
         "mode_text": "Vložit text / koncept",
         "mode_url": "Zkontrolovat URL",
-        "model_label": "Model Gemini",
         "keyword_label": "Hlavní klíčové slovo / region (např. akce Liberec)",
         "extra_rules_label": "Doplňující pokyny jen pro tuto kontrolu (volitelné)",
         "extra_rules_placeholder": "např. zaměření na rodiny, doplnit odkaz",
@@ -85,7 +83,6 @@ UI_TEXTS = {
         "mode_label": "Co chcesz sprawdzić?",
         "mode_text": "Wklej tekst / szkic",
         "mode_url": "Sprawdź URL",
-        "model_label": "Model Gemini",
         "keyword_label": "Słowo kluczowe / region (np. wydarzenia Zgorzelec)",
         "extra_rules_label": (
             "Dodatkowe wytyczne tylko dla tego sprawdzenia (opcjonalnie)"
@@ -116,7 +113,6 @@ UI_TEXTS = {
         "mode_label": "What would you like to check?",
         "mode_text": "Paste text / draft",
         "mode_url": "Check live URL",
-        "model_label": "Gemini model",
         "keyword_label": "Focus keyword / region (e.g. events Görlitz)",
         "extra_rules_label": "Additional rules for this check only (optional)",
         "extra_rules_placeholder": (
@@ -235,11 +231,7 @@ mode = st.radio(
     [t["mode_text"], t["mode_url"]],
     horizontal=True,
 )
-model_name = st.selectbox(
-    t["model_label"],
-    ["gemini-3.5-flash-lite", "gemini-2.5-flash"],
-    index=0,
-)
+model_name = "gemini-3.5-flash-lite"
 
 with st.form("seo_check_form"):
     keyword = st.text_input(t["keyword_label"])
