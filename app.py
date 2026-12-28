@@ -186,34 +186,61 @@ def fetch_url_data(url: str):
     resp.raise_for_status()
     soup = BeautifulSoup(resp.text, "html.parser")
 
-    for tag in soup(["script", "style", "noscript", "svg"]):
+    # 1. Globale Nicht-Inhalts-Bereiche entfernen
+    for tag in soup(
+        ["script", "style", "noscript", "svg", "nav", "footer", "aside"]
+    ):
         tag.decompose()
+
+    # 2. Typische Teaser- / "Mehr zum Thema"-Boxen anhand von class/id entfernen
+    noise_keywords = [
+        "related",
+        "teaser",
+        "recommend",
+        "similar",
+        "more-articles",
+        "weitere",
+        "passende",
+        "empfehlung",
+        "sidebar",
+        "newsletter",
+        "comments",
+    ]
+    for el in list(soup.find_all(True)):
+        classes = " ".join(el.get("class", [])).lower()
+        el_id = (el.get("id") or "").lower()
+        if any(k in classes or k in el_id for k in noise_keywords):
+            el.decompose()
 
     title = soup.title.get_text(strip=True) if soup.title else ""
     meta_tag = soup.find("meta", attrs={"name": "description"})
     meta_desc = meta_tag.get("content", "").strip() if meta_tag else ""
 
+    # 3. Nur im eigentlichen Artikel-Container suchen
+    main = soup.find("article") or soup.find("main") or soup.body
+
     headings = []
-    for h in soup.find_all(["h1", "h2", "h3"]):
-        text = h.get_text(" ", strip=True)
-        if text:
-            headings.append(f"{h.name.upper()}: {text}")
+    if main:
+        for h in main.find_all(["h1", "h2", "h3"]):
+            text = h.get_text(" ", strip=True)
+            if text:
+                headings.append(f"{h.name.upper()}: {text}")
 
     base_domain = urlparse(url).netloc.replace("www.", "")
     internal_links = []
     external_links = []
-    for a in soup.find_all("a", href=True):
-        href = a["href"].strip()
-        anchor = a.get_text(" ", strip=True) or "[no anchor]"
-        parsed_href = urlparse(href)
-        if href.startswith("/") or (
-            base_domain and base_domain in parsed_href.netloc
-        ):
-            internal_links.append(f"{anchor} -> {href}")
-        elif href.startswith("http"):
-            external_links.append(f"{anchor} -> {href}")
+    if main:
+        for a in main.find_all("a", href=True):
+            href = a["href"].strip()
+            anchor = a.get_text(" ", strip=True) or "[no anchor]"
+            parsed_href = urlparse(href)
+            if href.startswith("/") or (
+                base_domain and base_domain in parsed_href.netloc
+            ):
+                internal_links.append(f"{anchor} -> {href}")
+            elif href.startswith("http"):
+                external_links.append(f"{anchor} -> {href}")
 
-    main = soup.find("article") or soup.find("main") or soup.body
     body_text = main.get_text("\n", strip=True) if main else ""
 
     return {
@@ -328,6 +355,8 @@ if submitted:
 
     ARTICLE DATA:
     {context}
+
+    Hinweis zur Überschriften-Prüfung: Am Ende des HTML-Textes können gelegentlich Teaser-Überschriften für „Passende Artikel“, „Weitere Events“ oder ähnliche Empfehlungsboxen stehen. Werte diese NICHT als Fehler in der H1–H3-Hierarchie des eigentlichen Artikels.
 
     Gliedere dein Feedback in genau diese 5 Punkte:
     1. Ampel (Grün / Gelb / Rot) + kurze Begründung.
