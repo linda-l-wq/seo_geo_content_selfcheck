@@ -1,18 +1,25 @@
-import streamlit as st
-import requests
-from bs4 import BeautifulSoup
 from urllib.parse import urlparse
+from bs4 import BeautifulSoup
 from google import genai
+from google.genai import errors
+import requests
+import streamlit as st
 
-st.set_page_config(page_title="3mag SEO & GEO Check", page_icon="✅", layout="centered")
+st.set_page_config(
+    page_title="3mag SEO & GEO Check", page_icon="✅", layout="centered"
+)
 st.title("SEO- & GEO-Artikel-Check")
-st.write("Prüfe Entwürfe oder Live-Artikel auf Überschriften, interne Links, SEO und KI-Sichtbarkeit (GEO).")
+st.write(
+    "Prüfe Entwürfe oder Live-Artikel auf Überschriften, interne Links, SEO und"
+    " KI-Sichtbarkeit (GEO)."
+)
 
 # Optionaler Passwortschutz über Streamlit Secrets
 if "APP_PASSWORD" in st.secrets:
     pw = st.text_input("Team-Passwort", type="password")
     if pw != st.secrets["APP_PASSWORD"]:
         st.stop()
+
 
 def fetch_url_data(url: str):
     headers = {"User-Agent": "Mozilla/5.0 (compatible; 3magSEOCheck/1.0)"}
@@ -42,7 +49,10 @@ def fetch_url_data(url: str):
     for a in soup.find_all("a", href=True):
         href = a["href"].strip()
         anchor = a.get_text(" ", strip=True) or "[kein Ankertext]"
-        if href.startswith("/") or base_domain in urlparse(href).netloc:
+        parsed_href = urlparse(href)
+        if href.startswith("/") or (
+            base_domain and base_domain in parsed_href.netloc
+        ):
             internal_links.append(f"{anchor} -> {href}")
         elif href.startswith("http"):
             external_links.append(f"{anchor} -> {href}")
@@ -60,10 +70,22 @@ def fetch_url_data(url: str):
         "body_text": body_text[:12000],
     }
 
-mode = st.radio("Was möchtest du prüfen?", ["Text / Entwurf einfügen", "Live-URL prüfen"], horizontal=True)
+
+mode = st.radio(
+    "Was möchtest du prüfen?",
+    ["Text / Entwurf einfügen", "Live-URL prüfen"],
+    horizontal=True,
+)
+model_name = st.selectbox(
+    "Gemini-Modell",
+    ["gemini-2.5-flash", "gemini-2.5-pro"],
+    index=0,
+)
 
 with st.form("seo_check_form"):
-    keyword = st.text_input("Fokus-Keyword / Region (z. B. Veranstaltungen Görlitz)")
+    keyword = st.text_input(
+        "Fokus-Keyword / Region (z. B. Veranstaltungen Görlitz)"
+    )
 
     if mode == "Live-URL prüfen":
         url_input = st.text_input("Artikel-URL (z. B. https://3mag.eu/de/...)")
@@ -74,7 +96,7 @@ with st.form("seo_check_form"):
         meta_desc = st.text_area("Meta-Description (optional)", height=70)
         article_text = st.text_area(
             "Artikel-Text (gerne mit ## H2-Überschriften & [Linktext](URL))",
-            height=300
+            height=300,
         )
 
     submitted = st.form_submit_button("Artikel prüfen")
@@ -91,25 +113,40 @@ if submitted:
             st.stop()
 
         headings_block = "\n".join(data["headings"]) or "Keine H1–H3 gefunden"
-        int_links_block = "\n".join(data["internal_links"]) or "Keine internen Links gefunden"
-        ext_links_block = "\n".join(data["external_links"]) or "Keine externen Links gefunden"
+        int_links_block = (
+            "\n".join(data["internal_links"]) or "Keine internen Links gefunden"
+        )
+        ext_links_block = (
+            "\n".join(data["external_links"]) or "Keine externen Links gefunden"
+        )
 
-        # Kurze technische Übersicht direkt in der App anzeigen
         with st.expander("Ausgelesene Struktur anzeigen (H1–H3 & Links)"):
             st.markdown(f"**Title:** {data['title'] or 'fehlt'}")
-            st.markdown(f"**Meta-Description:** {data['meta_desc'] or 'fehlt'}")
-            st.markdown("**Überschriften:**\n```text\n" + headings_block + "\n```")
-            st.markdown(f"**Interne Links ({len(data['internal_links'])}):**\n```text\n" + int_links_block + "\n```")
+            st.markdown(
+                f"**Meta-Description:** {data['meta_desc'] or 'fehlt'}"
+            )
+            st.markdown(
+                "**Überschriften:**\n```text\n" + headings_block + "\n```"
+            )
+            st.markdown(
+                f"**Interne Links ({len(data['internal_links'])}):**\n```text\n"
+                + int_links_block
+                + "\n```"
+            )
 
         context = f"""
         - URL: {url_input}
         - Title: {data['title']}
         - Meta-Description: {data['meta_desc']}
         - Fokus-Keyword/Region: {keyword}
-        - Überschriften (H1–H3):\n{headings_block}
-        - Interne Links:\n{int_links_block}
-        - Externe Links:\n{ext_links_block}
-        - Artikeltext:\n{data['body_text']}
+        - Überschriften (H1–H3):
+{headings_block}
+        - Interne Links:
+{int_links_block}
+        - Externe Links:
+{ext_links_block}
+        - Artikeltext:
+{data['body_text']}
         """
     else:
         if not article_text.strip():
@@ -119,10 +156,16 @@ if submitted:
         - Title/H1: {title}
         - Meta-Description: {meta_desc}
         - Fokus-Keyword/Region: {keyword}
-        - Artikeltext:\n{article_text[:12000]}
+        - Artikeltext:
+{article_text[:12000]}
         """
 
-    client = genai.Client(api_key=st.secrets["GEMINI_API_KEY"])
+    api_key = st.secrets.get("GEMINI_API_KEY", "").strip()
+    if not api_key:
+        st.error("GEMINI_API_KEY fehlt in den Streamlit Secrets.")
+        st.stop()
+
+    client = genai.Client(api_key=api_key)
 
     prompt = f"""
     Du bist ein erfahrener SEO- und GEO-Redakteur für das Dreiländereck-Magazin 3mag (Deutschland, Tschechien, Polen).
@@ -139,11 +182,15 @@ if submitted:
     5. **GEO-Check (ChatGPT, Perplexity, Gemini):** Klare Antworten auf W-Fragen? Konkrete lokale Entitäten (Orte, Regionen, Einrichtungen)? Gut zitierbare, faktenreiche Absätze?
     """
 
-    with st.spinner("Prüfe Artikel …"):
-        response = client.models.generate_content(
-            model="gemini-3.8-flash",
-            contents=prompt,
-        )
-
-    st.markdown("---")
-    st.markdown(response.text)
+    try:
+        with st.spinner("Prüfe Artikel …"):
+            response = client.models.generate_content(
+                model=model_name,
+                contents=prompt,
+            )
+        st.markdown("---")
+        st.markdown(response.text)
+    except errors.APIError as e:
+        st.error(f"Gemini-API-Fehler ({e.code}): {e.message}")
+    except Exception as e:
+        st.error(f"Unerwarteter Fehler: {e}")
