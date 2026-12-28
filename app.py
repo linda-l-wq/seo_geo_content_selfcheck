@@ -1,3 +1,4 @@
+from pathlib import Path
 from urllib.parse import urlparse
 from bs4 import BeautifulSoup
 from google import genai
@@ -10,15 +11,31 @@ st.set_page_config(
 )
 st.title("SEO- & GEO-Artikel-Check")
 st.write(
-    "Prüfe Entwürfe oder Live-Artikel auf Überschriften, interne Links, SEO und"
-    " KI-Sichtbarkeit (GEO)."
+    "Prüfe Entwürfe oder Live-Artikel gegen eure Redaktions-, SEO- und"
+    " GEO-Guidelines."
 )
 
-# Optionaler Passwortschutz über Streamlit Secrets
 if "APP_PASSWORD" in st.secrets:
     pw = st.text_input("Team-Passwort", type="password")
     if pw != st.secrets["APP_PASSWORD"]:
         st.stop()
+
+DEFAULT_GUIDELINES = """
+- Einheitliche Anrede: Du.
+- Genau eine H1, logische H2/H3-Struktur.
+- Mindestens 2–3 interne Links mit sprechenden Ankertexten.
+- Klare W-Fragen und lokale Entitäten (DE/CZ/PL) für GEO.
+""".strip()
+
+
+@st.cache_data(ttl=300)
+def load_guidelines() -> str:
+    path = Path(__file__).parent / "guidelines.md"
+    if path.exists():
+        content = path.read_text(encoding="utf-8").strip()
+        if content:
+            return content
+    return DEFAULT_GUIDELINES
 
 
 def fetch_url_data(url: str):
@@ -27,7 +44,6 @@ def fetch_url_data(url: str):
     resp.raise_for_status()
     soup = BeautifulSoup(resp.text, "html.parser")
 
-    # Störende Elemente für die reine Textanalyse entfernen
     for tag in soup(["script", "style", "noscript", "svg"]):
         tag.decompose()
 
@@ -35,14 +51,12 @@ def fetch_url_data(url: str):
     meta_tag = soup.find("meta", attrs={"name": "description"})
     meta_desc = meta_tag.get("content", "").strip() if meta_tag else ""
 
-    # Überschriftenstruktur (H1–H3)
     headings = []
     for h in soup.find_all(["h1", "h2", "h3"]):
         text = h.get_text(" ", strip=True)
         if text:
             headings.append(f"{h.name.upper()}: {text}")
 
-    # Interne vs. externe Links
     base_domain = urlparse(url).netloc.replace("www.", "")
     internal_links = []
     external_links = []
@@ -57,7 +71,6 @@ def fetch_url_data(url: str):
         elif href.startswith("http"):
             external_links.append(f"{anchor} -> {href}")
 
-    # Haupttext
     main = soup.find("article") or soup.find("main") or soup.body
     body_text = main.get_text("\n", strip=True) if main else ""
 
@@ -71,6 +84,10 @@ def fetch_url_data(url: str):
     }
 
 
+base_guidelines = load_guidelines()
+with st.expander("Aktive Redaktions-Guidelines anzeigen"):
+    st.markdown(base_guidelines)
+
 mode = st.radio(
     "Was möchtest du prüfen?",
     ["Text / Entwurf einfügen", "Live-URL prüfen"],
@@ -78,13 +95,18 @@ mode = st.radio(
 )
 model_name = st.selectbox(
     "Gemini-Modell",
-    ["gemini-2.5-flash", "gemini-2.5-pro"],
+    ["gemini-3.5-flash-lite", "gemini-2.5-flash"],
     index=0,
 )
 
 with st.form("seo_check_form"):
     keyword = st.text_input(
         "Fokus-Keyword / Region (z. B. Veranstaltungen Görlitz)"
+    )
+    extra_rules = st.text_area(
+        "Zusätzliche Vorgaben nur für diesen Check (optional)",
+        height=70,
+        placeholder="z. B. Fokus auf Familien, Link zu /de/kultur einbauen",
     )
 
     if mode == "Live-URL prüfen":
@@ -167,23 +189,32 @@ if submitted:
 
     client = genai.Client(api_key=api_key)
 
-    prompt = f"""
-    Du bist ein erfahrener SEO- und GEO-Redakteur für das Dreiländereck-Magazin 3mag (Deutschland, Tschechien, Polen).
-    Prüfe den folgenden Artikel praxisnah und gib konkretes, umsetzbares Feedback auf Deutsch.
+    effective_guidelines = base_guidelines
+    if extra_rules.strip():
+        effective_guidelines += (
+            f"\n\n## Zusatzvorgaben für diesen Check\n{extra_rules.strip()}"
+        )
 
-    Daten:
+    prompt = f"""
+    Du bist ein strenger, praxisnaher SEO- und GEO-Redakteur für das Magazin 3mag (Deutschland, Tschechien, Polen).
+    Bewerte den Artikel verbindlich gegen die folgenden Guidelines.
+
+    GUIDELINES:
+    {effective_guidelines}
+
+    ARTIKELDATEN:
     {context}
 
-    Gliedere dein Feedback in genau diese 5 Punkte:
-    1. **Kurzbewertung (Ampel: Grün / Gelb / Rot)** mit 2 Sätzen Begründung.
-    2. **Überschriften-Struktur (H1–H3):** Gibt es genau eine H1? Ist die Hierarchie logisch? Fehlen sinnvolle Zwischenüberschriften (H2/H3)? Konkrete Verbesserungsvorschläge.
-    3. **Interne & externe Verlinkung:** Wie gut sind interne Links gesetzt (Anzahl, sprechende Ankertexte statt „hier klicken“)? Welche thematisch passenden internen Links zu 3mag-Kategorien/Orten sollten noch ergänzt werden?
-    4. **SEO-Check:** Keyword in H1/Einstieg, Meta-Description-Vorschlag (max. 155 Zeichen), Hinweis auf Thin Content, einheitliche Anrede (Du) oder Rechtschreib-/Übersetzungsfehler.
-    5. **GEO-Check (ChatGPT, Perplexity, Gemini):** Klare Antworten auf W-Fragen? Konkrete lokale Entitäten (Orte, Regionen, Einrichtungen)? Gut zitierbare, faktenreiche Absätze?
+    Gliedere dein Feedback in genau diese Punkte:
+    1. **Guideline-Ampel (Grün / Gelb / Rot)** + kurze Begründung.
+    2. **Verstöße & Abweichungen von den Guidelines** (konkret zitieren, falls etwas nicht passt).
+    3. **Überschriften-Struktur (H1–H3)** inkl. Verbesserungsvorschlägen.
+    4. **Interne & externe Verlinkung** inkl. konkreter Link-Ideen.
+    5. **SEO- & GEO-Optimierung** (inkl. Meta-Description-Vorschlag max. 155 Zeichen).
     """
 
     try:
-        with st.spinner("Prüfe Artikel …"):
+        with st.spinner("Prüfe Artikel gegen Guidelines …"):
             response = client.models.generate_content(
                 model=model_name,
                 contents=prompt,
