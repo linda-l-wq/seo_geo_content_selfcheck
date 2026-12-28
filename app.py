@@ -35,7 +35,6 @@ UI_TEXTS = {
             "z. B. Fokus auf Familien, Link zu Kategorie einbauen"
         ),
         "url_label": "Artikel-URL (z. B. https://3mag.eu/de/...)",
-        "title_label": "Title / Überschrift (H1)",
         "meta_label": "Meta-Description (optional)",
         "upload_label": (
             "Optional: Word-Entwurf (.docx) oder HTML/Markdown hochladen"
@@ -99,7 +98,6 @@ UI_TEXTS = {
         "extra_rules_label": "Doplňující pokyny jen pro tuto kontrolu (volitelné)",
         "extra_rules_placeholder": "např. zaměření na rodiny, doplnit odkaz",
         "url_label": "URL článku (např. https://3mag.eu/cs/...)",
-        "title_label": "Title / nadpis (H1)",
         "meta_label": "Meta description (volitelné)",
         "upload_label": (
             "Volitelné: Nahrát koncept z Wordu (.docx) nebo HTML/Markdown"
@@ -160,7 +158,6 @@ UI_TEXTS = {
         ),
         "extra_rules_placeholder": "np. nacisk na rodziny, dodaj link",
         "url_label": "Adres URL artykułu (np. https://3mag.eu/pl/...)",
-        "title_label": "Title / nagłówek (H1)",
         "meta_label": "Meta description (opcjonalnie)",
         "upload_label": (
             "Opcjonalnie: prześlij szkic Word (.docx) lub HTML/Markdown"
@@ -225,7 +222,6 @@ UI_TEXTS = {
             "e.g. focus on families, add link to category"
         ),
         "url_label": "Article URL (e.g. https://3mag.eu/en/...)",
-        "title_label": "Title / Heading (H1)",
         "meta_label": "Meta description (optional)",
         "upload_label": (
             "Optional: Upload Word draft (.docx) or HTML/Markdown"
@@ -479,11 +475,10 @@ with st.form("seo_check_form"):
 
     if mode == t["mode_url"]:
         url_input = st.text_input(t["url_label"])
-        title = meta_desc = ""
+        meta_desc = ""
         uploaded_file = None
     else:
         url_input = ""
-        title = st.text_input(t["title_label"])
         meta_desc = st.text_area(t["meta_label"], height=70)
         uploaded_file = st.file_uploader(
             t["upload_label"],
@@ -564,7 +559,6 @@ if submitted:
             st.stop()
         context = f"""
         - Language: {lang}
-        - Title/H1: {title}
         - Meta-Description: {meta_desc}
         - Author: {t['author_draft_missing']}
         - Focus Keyword/Region: {keyword}
