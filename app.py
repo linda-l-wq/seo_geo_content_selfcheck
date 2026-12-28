@@ -8,6 +8,7 @@ from google import genai
 from google.genai import errors
 import requests
 import streamlit as st
+import streamlit.components.v1 as components
 
 st.set_page_config(
     page_title="3mag SEO & GEO Check",
@@ -39,8 +40,18 @@ UI_TEXTS = {
         "upload_label": (
             "Optional: Word-Entwurf (.docx) oder HTML/Markdown hochladen"
         ),
+        "rich_editor_label": (
+            "Formatierter Editor (Text aus Word/Docs/CMS einfügen – H1–H3 &"
+            " Links bleiben sichtbar)"
+        ),
+        "rich_copy_hint": (
+            "Tipp: Text im Editor einfügen, unten auf „HTML für Prüfung"
+            " kopieren“ klicken und bei Bedarf ins Textfeld darunter"
+            " einfügen – oder direkt .docx hochladen."
+        ),
         "text_label": (
-            "Artikel-Text (HTML, Markdown mit ## H2 oder oben .docx hochladen)"
+            "Artikel-Text (HTML, Markdown mit ## H2, eingefügtes HTML oder"
+            " .docx)"
         ),
         "submit": "Artikel prüfen",
         "url_warning": "Bitte gib eine gültige URL mit https:// ein.",
@@ -98,8 +109,16 @@ UI_TEXTS = {
         "upload_label": (
             "Volitelné: Nahrát koncept z Wordu (.docx) nebo HTML/Markdown"
         ),
+        "rich_editor_label": (
+            "Formátovaný editor (vložte text z Wordu/Docs/CMS – H1–H3 a"
+            " odkazy zůstanou viditelné)"
+        ),
+        "rich_copy_hint": (
+            "Tip: Vložte text do editoru, klikněte na „Kopírovat HTML pro"
+            " kontrolu“ a vložte do pole níže – nebo nahrajte .docx."
+        ),
         "text_label": (
-            "Text článku (HTML, Markdown s ## H2 nebo nahrajte .docx výše)"
+            "Text článku (HTML, Markdown s ## H2, vložené HTML nebo .docx)"
         ),
         "submit": "Zkontrolovat článek",
         "url_warning": "Zadejte prosím platnou URL začínající na https://.",
@@ -158,8 +177,16 @@ UI_TEXTS = {
         "upload_label": (
             "Opcjonalnie: prześlij szkic Word (.docx) lub HTML/Markdown"
         ),
+        "rich_editor_label": (
+            "Edytor formatowania (wklej tekst z Worda/Docs/CMS – H1–H3 i"
+            " linki pozostaną widoczne)"
+        ),
+        "rich_copy_hint": (
+            "Wskazówka: wklej tekst do edytora, kliknij „Kopiuj HTML do"
+            " kontroli” i wklej w pole poniżej – lub prześlij .docx."
+        ),
         "text_label": (
-            "Tekst artykułu (HTML, Markdown z ## H2 lub prześlij .docx wyżej)"
+            "Tekst artykułu (HTML, Markdown z ## H2, wklejony HTML lub .docx)"
         ),
         "submit": "Sprawdź artykuł",
         "url_warning": "Podaj poprawny adres URL zaczynający się od https://.",
@@ -222,8 +249,16 @@ UI_TEXTS = {
         "upload_label": (
             "Optional: Upload Word draft (.docx) or HTML/Markdown"
         ),
+        "rich_editor_label": (
+            "Rich-text editor (paste from Word/Docs/CMS – H1–H3 & links stay"
+            " visible)"
+        ),
+        "rich_copy_hint": (
+            "Tip: paste into the editor, click “Copy HTML for check”, and paste"
+            " into the box below – or upload .docx."
+        ),
         "text_label": (
-            "Article text (HTML, Markdown with ## H2, or upload .docx above)"
+            "Article text (HTML, Markdown with ## H2, pasted HTML, or .docx)"
         ),
         "submit": "Check article",
         "url_warning": "Please enter a valid URL starting with https://.",
@@ -330,13 +365,64 @@ def parse_docx(uploaded_file) -> str:
     return "\n\n".join(lines)
 
 
+def render_rich_editor(label: str, hint: str):
+    st.caption(label)
+    html_code = """
+    <link href="https://cdn.jsdelivr.net/npm/quill@1.3.7/dist/quill.snow.css" rel="stylesheet">
+    <div style="background:#fff;border-radius:6px;">
+      <div id="toolbar">
+        <select class="ql-header">
+          <option value="1">H1</option>
+          <option value="2">H2</option>
+          <option value="3">H3</option>
+          <option selected>Normal</option>
+        </select>
+        <button class="ql-bold"></button>
+        <button class="ql-italic"></button>
+        <button class="ql-link"></button>
+        <button class="ql-list" value="bullet"></button>
+        <button class="ql-clean"></button>
+      </div>
+      <div id="editor" style="height:210px;font-family:sans-serif;font-size:15px;"></div>
+    </div>
+    <div style="margin-top:8px;display:flex;gap:8px;align-items:center;">
+      <button type="button" onclick="copyHtml()" style="padding:6px 12px;border:1px solid #ccc;border-radius:6px;background:#f6f6f6;cursor:pointer;">
+        HTML für Prüfung kopieren
+      </button>
+      <span id="copy-status" style="font-size:13px;color:#2e7d32;"></span>
+    </div>
+    <script src="https://cdn.jsdelivr.net/npm/quill@1.3.7/dist/quill.min.js"></script>
+    <script>
+      const quill = new Quill('#editor', {
+        modules: { toolbar: '#toolbar' },
+        theme: 'snow'
+      });
+      function copyHtml() {
+        const html = quill.root.innerHTML.trim();
+        navigator.clipboard.writeText(html).then(() => {
+          document.getElementById('copy-status').textContent = 'Kopiert! Unten in das Textfeld einfügen.';
+        }).catch(() => {
+          const ta = document.createElement('textarea');
+          ta.value = html;
+          document.body.appendChild(ta);
+          ta.select();
+          document.execCommand('copy');
+          document.body.removeChild(ta);
+          document.getElementById('copy-status').textContent = 'Kopiert! Unten in das Textfeld einfügen.';
+        });
+      }
+    </script>
+    """
+    components.html(html_code, height=305)
+    st.caption(hint)
+
+
 def fetch_url_data(url: str, texts: dict):
     headers = {"User-Agent": "Mozilla/5.0 (compatible; 3magSEOCheck/1.0)"}
     resp = requests.get(url, headers=headers, timeout=15)
     resp.raise_for_status()
     soup = BeautifulSoup(resp.text, "html.parser")
 
-    # 1. Autoren-Erkennung VOR dem Entfernen von <script>-Tags (wegen JSON-LD)
     author_info = texts["not_found"]
     meta_author = soup.find("meta", attrs={"name": "author"})
     if meta_author and meta_author.get("content", "").strip():
@@ -354,13 +440,11 @@ def fetch_url_data(url: str, texts: dict):
                     )
                     break
 
-    # 2. Globale Nicht-Inhalts-Bereiche entfernen
     for tag in soup(
         ["script", "style", "noscript", "svg", "nav", "footer", "aside"]
     ):
         tag.decompose()
 
-    # 3. Typische Teaser- / "Mehr zum Thema"-Boxen entfernen
     noise_keywords = [
         "related",
         "teaser",
@@ -380,7 +464,6 @@ def fetch_url_data(url: str, texts: dict):
         if any(k in classes or k in el_id for k in noise_keywords):
             el.decompose()
 
-    # 4. Fallback: Autorenprofil über HTML-Klassen prüfen
     if author_info == texts["not_found"]:
         author_el = soup.find(
             class_=lambda c: c
@@ -398,7 +481,6 @@ def fetch_url_data(url: str, texts: dict):
     meta_tag = soup.find("meta", attrs={"name": "description"})
     meta_desc = meta_tag.get("content", "").strip() if meta_tag else ""
 
-    # 5. Nur im eigentlichen Artikel-Container suchen
     main = soup.find("article") or soup.find("main") or soup.body
 
     headings = []
@@ -423,7 +505,6 @@ def fetch_url_data(url: str, texts: dict):
             elif href.startswith("http"):
                 external_links.append(f"{anchor} -> {href}")
 
-    # 6. Bilder (Dateiname & Alt-Text) auslesen
     images = []
     if main:
         for img in main.find_all("img"):
@@ -435,191 +516,4 @@ def fetch_url_data(url: str, texts: dict):
             alt_status = f"ALT: '{alt}'" if alt else texts["alt_missing"]
             images.append(f"{filename} ({alt_status})")
 
-    body_text = main.get_text("\n", strip=True) if main else ""
-
-    return {
-        "title": title,
-        "meta_desc": meta_desc,
-        "author": author_info,
-        "headings": headings,
-        "internal_links": internal_links[:30],
-        "external_links": external_links[:20],
-        "images": images[:20],
-        "body_text": body_text[:12000],
-    }
-
-
-mode = st.radio(
-    t["mode_label"],
-    [t["mode_text"], t["mode_url"]],
-    horizontal=True,
-)
-model_name = "gemini-3.5-flash-lite"
-
-with st.form("seo_check_form"):
-    keyword = st.text_input(t["keyword_label"])
-    extra_rules = st.text_area(
-        t["extra_rules_label"],
-        height=70,
-        placeholder=t["extra_rules_placeholder"],
-    )
-
-    if mode == t["mode_url"]:
-        url_input = st.text_input(t["url_label"])
-        title = meta_desc = article_text = ""
-        uploaded_file = None
-    else:
-        url_input = ""
-        title = st.text_input(t["title_label"])
-        meta_desc = st.text_area(t["meta_label"], height=70)
-        uploaded_file = st.file_uploader(
-            t["upload_label"],
-            type=["docx", "md", "html", "txt"],
-        )
-        article_text = st.text_area(t["text_label"], height=300)
-
-    submitted = st.form_submit_button(t["submit"])
-
-if submitted:
-    if mode == t["mode_url"]:
-        if not url_input.strip().startswith("http"):
-            st.warning(t["url_warning"])
-            st.stop()
-        try:
-            data = fetch_url_data(url_input.strip(), t)
-        except Exception as e:
-            st.error(f"{t['url_error']}: {e}")
-            st.stop()
-
-        headings_block = "\n".join(data["headings"]) or "-"
-        int_links_block = "\n".join(data["internal_links"]) or "-"
-        ext_links_block = "\n".join(data["external_links"]) or "-"
-        images_block = "\n".join(data["images"]) or "-"
-
-        with st.expander(t["expander_title"]):
-            st.markdown(f"**{t['label_title']}:** {data['title'] or '-'}")
-            st.markdown(f"**{t['label_meta']}:** {data['meta_desc'] or '-'}")
-            st.markdown(f"**{t['label_author']}:** {data['author']}")
-            st.markdown(
-                f"**{t['label_headings']}:**\n```text\n"
-                + headings_block
-                + "\n```"
-            )
-            st.markdown(
-                f"**{t['label_internal_links']}"
-                f" ({len(data['internal_links'])}):**\n```text\n"
-                + int_links_block
-                + "\n```"
-            )
-            st.markdown(
-                f"**{t['label_images']} ({len(data['images'])}):**\n```text\n"
-                + images_block
-                + "\n```"
-            )
-
-        context = f"""
-        - Language: {lang}
-        - URL: {url_input}
-        - Title: {data['title']}
-        - Meta-Description: {data['meta_desc']}
-        - Author: {data['author']}
-        - Focus Keyword/Region: {keyword}
-        - Headings (H1–H3):
-{headings_block}
-        - Internal Links:
-{int_links_block}
-        - External Links:
-{ext_links_block}
-        - Images (Filename & Alt Text):
-{images_block}
-        - Article Text:
-{data['body_text']}
-        """
-    else:
-        if uploaded_file is not None:
-            if uploaded_file.name.endswith(".docx"):
-                article_text = parse_docx(uploaded_file)
-            else:
-                article_text = uploaded_file.read().decode(
-                    "utf-8", errors="ignore"
-                )
-
-        if not article_text.strip():
-            st.warning(t["text_warning"])
-            st.stop()
-        context = f"""
-        - Language: {lang}
-        - Title/H1: {title}
-        - Meta-Description: {meta_desc}
-        - Author: {t['author_draft_missing']}
-        - Focus Keyword/Region: {keyword}
-        - Article Text:
-{article_text[:12000]}
-        """
-
-    api_key = st.secrets.get("GEMINI_API_KEY", "").strip()
-    if not api_key:
-        st.error(t["missing_key"])
-        st.stop()
-
-    client = genai.Client(api_key=api_key)
-
-    effective_guidelines = load_guidelines(lang)
-    if extra_rules.strip():
-        effective_guidelines += (
-            f"\n\n## Additional Check Rules\n{extra_rules.strip()}"
-        )
-
-    sections_block = "\n".join(t["sections"])
-
-    prompt = f"""
-    Du bist ein strenger, praxisnaher SEO- und GEO-Redakteur für das Magazin 3mag (Deutschland, Tschechien, Polen).
-    Bewerte den Artikel verbindlich gegen die folgenden internen Guidelines (gib sie nicht als sichtbaren Regelkatalog aus, sondern wende sie direkt auf den Text an).
-    Schreibe die gesamte Antwort – einschließlich ALLER Überschriften, Begriffe und Zitate von Statuswerten – ausschließlich auf {t["output_lang"]}.
-
-    INTERNAL GUIDELINES:
-    {effective_guidelines}
-
-    ARTICLE DATA:
-    {context}
-
-    Wichtige Prüfhinweise:
-    - Am Ende des HTML-Textes können gelegentlich Teaser-Überschriften für „Passende Artikel“, „Weitere Events“ oder ähnliche Empfehlungsboxen stehen. Werte diese NICHT als Fehler in der H1–H3-Hierarchie des eigentlichen Artikels.
-    - Prüfe explizit, ob ein Autorenname bzw. Autorenprofil vorhanden ist (E-E-A-T). Falls fehlend („{t['not_found']}“), kritisiere das klar als fehlendes Vertrauenssignal.
-    - Prüfe bei den Bildern explizit (sofern Bilddaten vorhanden sind), ob ein Alt-Text existiert und ob die Dateinamen sprechend/SEO-freundlich sind (keine IMG_1234, Screenshot_... o. Ä.).
-
-    Gliedere dein Feedback in genau diese 5 Überschriften (exakt in {t["output_lang"]} übernehmen):
-{sections_block}
-    """
-
-    response = None
-    last_error = None
-    max_retries = 3
-
-    with st.spinner(t["spinner"]):
-        for attempt in range(max_retries):
-            try:
-                response = client.models.generate_content(
-                    model=model_name,
-                    contents=prompt,
-                )
-                break
-            except errors.APIError as e:
-                last_error = e
-                if e.code in (429, 500, 503) and attempt < max_retries - 1:
-                    time.sleep(2 * (attempt + 1))  # 2 Sek., dann 4 Sek. warten
-                    continue
-                break
-            except Exception as e:
-                last_error = e
-                break
-
-    if response is not None:
-        st.markdown("---")
-        st.markdown(response.text)
-    elif isinstance(last_error, errors.APIError):
-        st.error(
-            f"Gemini-API-Fehler ({last_error.code}): {last_error.message}"
-        )
-    else:
-        st.error(f"Fehler: {last_error}")
+    body_text =
