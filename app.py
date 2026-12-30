@@ -407,11 +407,6 @@ def fetch_url_data(url: str, texts: dict):
         "raw_headings": len(soup.find_all(["h1", "h2", "h3"])),
         "raw_links": len(soup.find_all("a")),
         "raw_imgs": len(soup.find_all("img")),
-        "body_preview": (
-            re.sub(r"\s+", " ", soup.body.get_text(" ", strip=True))[:300]
-            if soup.body
-            else ""
-        ),
     }
 
     author_info = texts["not_found"]
@@ -432,32 +427,9 @@ def fetch_url_data(url: str, texts: dict):
                     )
                     break
 
-    for tag in soup(
-        ["script", "style", "noscript", "svg", "nav", "footer", "aside"]
-    ):
+    # Nur echte Nicht-Inhalts-Tags entfernen, keine Layout-Container wie <nav>/<aside>
+    for tag in soup.find_all(["script", "style", "noscript", "svg"]):
         tag.decompose()
-
-    noise_keywords = [
-        "related-posts",
-        "related_posts",
-        "more-articles",
-        "weitere-beitraege",
-        "passende-artikel",
-        "sidebar",
-        "newsletter",
-        "comments",
-        "cookie-banner",
-    ]
-    for el in list(soup.find_all(True)):
-        if getattr(el, "decomposed", False) or not getattr(el, "attrs", None):
-            continue
-        raw_classes = el.attrs.get("class") or []
-        if isinstance(raw_classes, str):
-            raw_classes = [raw_classes]
-        classes = " ".join(raw_classes).lower()
-        el_id = str(el.attrs.get("id") or "").lower()
-        if any(k in classes or k in el_id for k in noise_keywords):
-            el.decompose()
 
     if author_info == texts["not_found"]:
         author_el = soup.find(
@@ -480,44 +452,43 @@ def fetch_url_data(url: str, texts: dict):
     meta_tag = soup.find("meta", attrs={"name": "description"})
     meta_desc = (meta_tag.get("content") or "").strip() if meta_tag else ""
 
-    main = (
-        soup.find("article")
-        or soup.find("main")
-        or soup.find(attrs={"role": "main"})
-        or soup.body
-    )
-
-    candidate_containers = [c for c in [main, soup.body] if c is not None]
-    content_root = main
-    if main is not None and soup.body is not None and main is not soup.body:
-        main_headings = main.find_all(["h1", "h2", "h3"])
-        body_headings = soup.body.find_all(["h1", "h2", "h3"])
-        if not main_headings and body_headings:
-            content_root = soup.body
+    # Besten Container wählen (inkl. Fallback auf soup.body)
+    containers = [
+        c
+        for c in [
+            soup.find("article"),
+            soup.find("main"),
+            soup.find(attrs={"role": "main"}),
+            soup.body,
+        ]
+        if c is not None
+    ]
+    content_root = soup.body
+    for c in containers:
+        if c.find_all(["h1", "h2", "h3"]):
+            content_root = c
+            break
 
     headings = []
     seen_headings = set()
-    for container in [content_root] + candidate_containers:
-        if container is None:
-            continue
-        for h in container.find_all(["h1", "h2", "h3"]):
+    if content_root:
+        for h in content_root.find_all(["h1", "h2", "h3"]):
             text = re.sub(r"\s+", " ", h.get_text(" ", strip=True)).strip()
             key = (h.name.upper(), text)
             if text and key not in seen_headings:
                 seen_headings.add(key)
                 headings.append(f"{h.name.upper()}: {text}")
-        if headings:
-            break
 
     base_domain = urlparse(url).netloc.replace("www.", "")
     internal_links = []
     external_links = []
     seen_links = set()
-    link_root = content_root or soup.body
-    if link_root:
-        for a in link_root.find_all("a", href=True):
+    if content_root:
+        for a in content_root.find_all("a", href=True):
             href = (a.get("href") or "").strip()
-            if not href or href.startswith(("#", "mailto:", "tel:", "javascript:")):
+            if not href or href.startswith(
+                ("#", "mailto:", "tel:", "javascript:")
+            ):
                 continue
             abs_href = urljoin(url, href)
             anchor = (
@@ -536,7 +507,7 @@ def fetch_url_data(url: str, texts: dict):
 
     images = []
     seen_images = set()
-    img_root = soup.body or content_root
+    img_root = content_root or soup.body
     if img_root:
         for img in img_root.find_all("img"):
             src = (
