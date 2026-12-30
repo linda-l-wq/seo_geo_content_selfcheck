@@ -413,8 +413,13 @@ def fetch_url_data(url: str, texts: dict):
         "comments",
     ]
     for el in list(soup.find_all(True)):
-        classes = " ".join(el.get("class") or []).lower()
-        el_id = (el.get("id") or "").lower()
+        if getattr(el, "decomposed", False) or not getattr(el, "attrs", None):
+            continue
+        raw_classes = el.attrs.get("class") or []
+        if isinstance(raw_classes, str):
+            raw_classes = [raw_classes]
+        classes = " ".join(raw_classes).lower()
+        el_id = str(el.attrs.get("id") or "").lower()
         if any(k in classes or k in el_id for k in noise_keywords):
             el.decompose()
 
