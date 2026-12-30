@@ -2,7 +2,7 @@ from pathlib import Path
 import re
 import time
 import traceback
-from urllib.parse import urlparse
+from urllib.parse import urljoin, urlparse
 from bs4 import BeautifulSoup
 from docx import Document
 from google import genai
@@ -12,7 +12,7 @@ import streamlit as st
 import streamlit.components.v1 as components
 
 st.set_page_config(
-    page_title="SEO & GEO Check",
+    page_title="3mag SEO & GEO Check",
     page_icon="✅",
     layout="centered",
 )
@@ -362,10 +362,32 @@ def parse_docx(uploaded_file) -> str:
     return "\n\n".join(lines)
 
 
+def _decode_response_html(resp: requests.Response) -> str:
+    content_type = (resp.headers.get("Content-Type") or "").lower()
+    charset_match = re.search(r"charset=([^\s;]+)", content_type)
+    if charset_match:
+        resp.encoding = charset_match.group(1).strip("\"'")
+    else:
+        head_bytes = resp.content[:4096]
+        meta_match = re.search(
+            rb'<meta[^>]+charset=["\']?([a-zA-Z0-9_-]+)',
+            head_bytes,
+            re.IGNORECASE,
+        )
+        if meta_match:
+            resp.encoding = meta_match.group(1).decode("ascii", errors="ignore")
+        elif resp.apparent_encoding:
+            resp.encoding = resp.apparent_encoding
+        else:
+            resp.encoding = "utf-8"
+    return resp.content.decode(resp.encoding or "utf-8", errors="replace")
+
+
 def fetch_url_data(url: str, texts: dict):
     headers = {
         "User-Agent": "Mozilla/5.0 (compatible; 3magSEOCheck/1.0)",
         "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+        "Accept-Language": "de-DE,de;q=0.9,en;q=0.8",
     }
     resp = requests.get(
         url,
@@ -374,15 +396,16 @@ def fetch_url_data(url: str, texts: dict):
         allow_redirects=True,
     )
     resp.raise_for_status()
-    soup = BeautifulSoup(resp.text, "html.parser")
+    html_text = _decode_response_html(resp)
+    soup = BeautifulSoup(html_text, "html.parser")
 
     author_info = texts["not_found"]
     meta_author = soup.find("meta", attrs={"name": "author"})
-    if meta_author and meta_author.get("content", "").strip():
-        author_info = meta_author["content"].strip()
+    if meta_author and (meta_author.get("content") or "").strip():
+        author_info = (meta_author.get("content") or "").strip()
     else:
         for script in soup.find_all("script", type="application/ld+json"):
-            script_text = script.string or ""
+            script_text = script.string or script.get_text() or ""
             if '"author"' in script_text.lower():
                 match = re.search(
                     r'"author"\s*:\s*\{[^}]*"name"\s*:\s*"([^"]+)"',
@@ -400,17 +423,15 @@ def fetch_url_data(url: str, texts: dict):
         tag.decompose()
 
     noise_keywords = [
-        "related",
-        "teaser",
-        "recommend",
-        "similar",
+        "related-posts",
+        "related_posts",
         "more-articles",
-        "weitere",
-        "passende",
-        "empfehlung",
+        "weitere-beitraege",
+        "passende-artikel",
         "sidebar",
         "newsletter",
         "comments",
+        "cookie-banner",
     ]
     for el in list(soup.find_all(True)):
         if getattr(el, "decomposed", False) or not getattr(el, "attrs", None):
@@ -427,7 +448,11 @@ def fetch_url_data(url: str, texts: dict):
         author_el = soup.find(
             class_=lambda c: c
             and any(
-                k in (" ".join(c).lower() if isinstance(c, list) else str(c).lower())
+                k in (
+                    " ".join(c).lower()
+                    if isinstance(c, list)
+                    else str(c).lower()
+                )
                 for k in ["author", "byline", "autor"]
             )
         )
@@ -440,42 +465,85 @@ def fetch_url_data(url: str, texts: dict):
     meta_tag = soup.find("meta", attrs={"name": "description"})
     meta_desc = (meta_tag.get("content") or "").strip() if meta_tag else ""
 
-    main = soup.find("article") or soup.find("main") or soup.body
+    main = (
+        soup.find("article")
+        or soup.find("main")
+        or soup.find(attrs={"role": "main"})
+        or soup.body
+    )
+
+    # Fallback, falls <article>/<main> nur wenig Inhalt oder keine H1/H2 enthält
+    candidate_containers = [c for c in [main, soup.body] if c is not None]
+    content_root = main
+    if main is not None and soup.body is not None and main is not soup.body:
+        main_headings = main.find_all(["h1", "h2", "h3"])
+        body_headings = soup.body.find_all(["h1", "h2", "h3"])
+        if not main_headings and body_headings:
+            content_root = soup.body
 
     headings = []
-    if main:
-        for h in main.find_all(["h1", "h2", "h3"]):
-            text = h.get_text(" ", strip=True)
-            if text:
+    seen_headings = set()
+    for container in [content_root] + candidate_containers:
+        if container is None:
+            continue
+        for h in container.find_all(["h1", "h2", "h3"]):
+            text = re.sub(r"\s+", " ", h.get_text(" ", strip=True)).strip()
+            key = (h.name.upper(), text)
+            if text and key not in seen_headings:
+                seen_headings.add(key)
                 headings.append(f"{h.name.upper()}: {text}")
+        if headings:
+            break
 
     base_domain = urlparse(url).netloc.replace("www.", "")
     internal_links = []
     external_links = []
-    if main:
-        for a in main.find_all("a", href=True):
+    seen_links = set()
+    link_root = content_root or soup.body
+    if link_root:
+        for a in link_root.find_all("a", href=True):
             href = (a.get("href") or "").strip()
-            anchor = a.get_text(" ", strip=True) or "[no anchor]"
-            parsed_href = urlparse(href)
-            if href.startswith("/") or (
-                base_domain and base_domain in parsed_href.netloc
-            ):
-                internal_links.append(f"{anchor} -> {href}")
-            elif href.startswith("http"):
-                external_links.append(f"{anchor} -> {href}")
+            if not href or href.startswith(("#", "mailto:", "tel:", "javascript:")):
+                continue
+            abs_href = urljoin(url, href)
+            anchor = re.sub(r"\s+", " ", a.get_text(" ", strip=True)).strip() or "[no anchor]"
+            if abs_href in seen_links:
+                continue
+            seen_links.add(abs_href)
+            parsed_href = urlparse(abs_href)
+            link_domain = parsed_href.netloc.replace("www.", "")
+            if base_domain and base_domain in link_domain:
+                internal_links.append(f"{anchor} -> {abs_href}")
+            elif abs_href.startswith("http"):
+                external_links.append(f"{anchor} -> {abs_href}")
 
     images = []
-    if main:
-        for img in main.find_all("img"):
-            src = img.get("src") or img.get("data-src") or ""
-            alt = (img.get("alt") or "").strip()
-            if not src:
+    seen_images = set()
+    img_root = soup.body or content_root
+    if img_root:
+        for img in img_root.find_all("img"):
+            src = (
+                img.get("src")
+                or img.get("data-src")
+                or img.get("data-lazy-src")
+                or img.get("data-original")
+                or ""
+            ).strip()
+            if not src and img.get("srcset"):
+                src = img.get("srcset").split(",")[0].strip().split(" ")[0]
+            if not src or src.startswith("data:image/svg+xml"):
                 continue
-            filename = urlparse(src).path.split("/")[-1] or src
+            abs_src = urljoin(url, src)
+            if abs_src in seen_images:
+                continue
+            seen_images.add(abs_src)
+            alt = re.sub(r"\s+", " ", (img.get("alt") or "")).strip()
+            filename = urlparse(abs_src).path.split("/")[-1] or abs_src
             alt_status = f"ALT: '{alt}'" if alt else texts["alt_missing"]
             images.append(f"{filename} ({alt_status})")
 
-    body_text = main.get_text("\n", strip=True) if main else ""
+    body_text = content_root.get_text("\n", strip=True) if content_root else ""
+    body_text = re.sub(r"\n{3,}", "\n\n", body_text)
 
     return {
         "title": title,
