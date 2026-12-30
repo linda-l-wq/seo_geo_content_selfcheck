@@ -58,7 +58,7 @@ UI_TEXTS = {
         "missing_key": "GEMINI_API_KEY fehlt in den Streamlit Secrets.",
         "spinner": "Prüfe Artikel …",
         "expander_title": (
-            "Ausgelesene Struktur anzeigen (H1–H3, Autor, Bilder & Links)"
+            "Ausgelesene Struktur anzeigen (H1–H4, Autor, Bilder & Links)"
         ),
         "label_title": "Title",
         "label_meta": "Meta-Description",
@@ -77,10 +77,11 @@ UI_TEXTS = {
         "sections": [
             "1. Ampel (Grün / Gelb / Rot) + kurze Begründung",
             (
-                "2. Verstöße & Abweichungen (konkret zitieren, inkl. Entitäten,"
-                " semantischem Rauschen, Bildern & Autorenprofil)"
+                "2. Kritische Verstöße (nur was absolut nicht stimmt – konkret"
+                " zitieren, inkl. Entitäten, semantischem Rauschen, Bildern &"
+                " Autorenprofil)"
             ),
-            "3. Überschriften-Struktur (H1–H3) inkl. Verbesserungsvorschlägen",
+            "3. Überschriften-Struktur (H1–H4) inkl. Verbesserungsvorschlägen",
             "4. Interne & externe Verlinkung inkl. konkreter Link-Ideen",
             (
                 "5. SEO- & GEO-Optimierung (inkl. Meta-Description-Vorschlag"
@@ -123,7 +124,7 @@ UI_TEXTS = {
         "missing_key": "V Streamlit Secrets chybí GEMINI_API_KEY.",
         "spinner": "Kontroluji článek …",
         "expander_title": (
-            "Zobrazit načtenou strukturu (H1–H3, autor, obrázky a odkazy)"
+            "Zobrazit načtenou strukturu (H1–H4, autor, obrázky a odkazy)"
         ),
         "label_title": "Title",
         "label_meta": "Meta description",
@@ -141,10 +142,10 @@ UI_TEXTS = {
         "sections": [
             "1. Semafor (Zelená / Žlutá / Červená) + stručné zdůvodnění",
             (
-                "2. Chyby a odchylky (konkrétně citovat, vč. entit,"
-                " sémantického šumu, obrázků a profilu autora)"
+                "2. Kritické chyby (jen to, co je zásadně špatně – konkrétně"
+                " citovat, vč. entit, sémantického šumu, obrázků a autora)"
             ),
-            "3. Struktura nadpisů (H1–H3) vč. návrhů na zlepšení",
+            "3. Struktura nadpisů (H1–H4) vč. návrhů na zlepšení",
             "4. Interní a externí prolinkování vč. konkrétních tipů na odkazy",
             (
                 "5. SEO a GEO optimalizace (vč. návrhu Meta description max."
@@ -189,7 +190,7 @@ UI_TEXTS = {
         "missing_key": "Brak GEMINI_API_KEY w Streamlit Secrets.",
         "spinner": "Sprawdzam artykuł …",
         "expander_title": (
-            "Pokaż odczytaną strukturę (H1–H3, autor, obrazy i linki)"
+            "Pokaż odczytaną strukturę (H1–H4, autor, obrazy i linki)"
         ),
         "label_title": "Title",
         "label_meta": "Meta description",
@@ -208,10 +209,10 @@ UI_TEXTS = {
         "sections": [
             "1. Ocena (Zielona / Żółta / Czerwona) + krótkie uzasadnienie",
             (
-                "2. Błędy i odchylenia (z konkretnymi cytatami, w tym encje,"
-                " szum semantyczny, obrazy i profil autora)"
+                "2. Krytyczne błędy (tylko to, co jest całkowicie błędne –"
+                " cytować, w tym encje, szum, obrazy i autor)"
             ),
-            "3. Struktura nagłówków (H1–H3) wraz z propozycjami poprawek",
+            "3. Struktura nagłówków (H1–H4) wraz z propozycjami poprawek",
             (
                 "4. Linkowanie wewnętrzne i zewnętrzne wraz z konkretnymi"
                 " pomysłami"
@@ -259,7 +260,7 @@ UI_TEXTS = {
         "missing_key": "GEMINI_API_KEY is missing in Streamlit Secrets.",
         "spinner": "Checking article …",
         "expander_title": (
-            "Show extracted structure (H1–H3, author, images & links)"
+            "Show extracted structure (H1–H4, author, images & links)"
         ),
         "label_title": "Title",
         "label_meta": "Meta description",
@@ -278,10 +279,10 @@ UI_TEXTS = {
         "sections": [
             "1. Traffic Light (Green / Yellow / Red) + brief rationale",
             (
-                "2. Issues & Deviations (quote specifically, incl. entities,"
-                " semantic noise, images & author profile)"
+                "2. Critical Issues (only what is fundamentally broken – quote"
+                " specifically, incl. entities, noise, images & author)"
             ),
-            "3. Heading Structure (H1–H3) incl. improvement suggestions",
+            "3. Heading Structure (H1–H4) incl. improvement suggestions",
             "4. Internal & External Linking incl. concrete link ideas",
             (
                 "5. SEO & GEO Optimization (incl. Meta description suggestion"
@@ -293,8 +294,8 @@ UI_TEXTS = {
 
 DEFAULT_GUIDELINES = """
 - Einheitliche, zielgruppengerechte Anrede ohne Mischmasch.
-- Genau eine H1, logische H2/H3-Hierarchie.
-- Mindestens 2–3 interne Links mit sprechenden Ankertexten.
+- Genau eine H1, logische H2/H3/H4-Hierarchie.
+- Mindestens 2–3 interne Links mit sprechenden Ankertexten (kein „mehr lesen“).
 - Klare W-Fragen, präzise lokale Entitäten (DE/CZ/PL) und kein semantisches Rauschen für GEO.
 - Autorenname bzw. Autorenprofil für E-E-A-T pflegen.
 - Bilder mit Alt-Text und sprechenden Dateinamen.
@@ -399,16 +400,6 @@ def fetch_url_data(url: str, texts: dict):
     html_text = _decode_response_html(resp)
     soup = BeautifulSoup(html_text, "html.parser")
 
-    debug_info = {
-        "status_code": resp.status_code,
-        "final_url": resp.url,
-        "encoding": resp.encoding,
-        "html_len": len(html_text),
-        "raw_headings": len(soup.find_all(["h1", "h2", "h3"])),
-        "raw_links": len(soup.find_all("a")),
-        "raw_imgs": len(soup.find_all("img")),
-    }
-
     author_info = texts["not_found"]
     meta_author = soup.find("meta", attrs={"name": "author"})
     if meta_author and (meta_author.get("content") or "").strip():
@@ -427,7 +418,6 @@ def fetch_url_data(url: str, texts: dict):
                     )
                     break
 
-    # Nur echte Nicht-Inhalts-Tags entfernen, keine Layout-Container wie <nav>/<aside>
     for tag in soup.find_all(["script", "style", "noscript", "svg"]):
         tag.decompose()
 
@@ -452,7 +442,6 @@ def fetch_url_data(url: str, texts: dict):
     meta_tag = soup.find("meta", attrs={"name": "description"})
     meta_desc = (meta_tag.get("content") or "").strip() if meta_tag else ""
 
-    # Besten Container wählen (inkl. Fallback auf soup.body)
     containers = [
         c
         for c in [
@@ -465,19 +454,36 @@ def fetch_url_data(url: str, texts: dict):
     ]
     content_root = soup.body
     for c in containers:
-        if c.find_all(["h1", "h2", "h3"]):
+        if c.find_all(["h1", "h2", "h3", "h4"]):
             content_root = c
             break
 
     headings = []
     seen_headings = set()
+
+    # Falls H1 außerhalb von content_root liegt, zuerst erfassen
+    if soup.body and content_root is not soup.body:
+        outside_h1 = soup.body.find("h1")
+        if outside_h1 and outside_h1.find_parent() != content_root:
+            h1_text = re.sub(
+                r"\s+", " ", outside_h1.get_text(" ", strip=True)
+            ).strip()
+            if h1_text:
+                seen_headings.add(("H1", h1_text))
+                headings.append(f"H1 (outside main): {h1_text}")
+
     if content_root:
-        for h in content_root.find_all(["h1", "h2", "h3"]):
+        for h in content_root.find_all(["h1", "h2", "h3", "h4"]):
             text = re.sub(r"\s+", " ", h.get_text(" ", strip=True)).strip()
             key = (h.name.upper(), text)
             if text and key not in seen_headings:
                 seen_headings.add(key)
                 headings.append(f"{h.name.upper()}: {text}")
+
+    heading_counts = {
+        tag: sum(1 for item in headings if item.startswith(f"{tag}:") or item.startswith(f"{tag} "))
+        for tag in ["H1", "H2", "H3", "H4"]
+    }
 
     base_domain = urlparse(url).netloc.replace("www.", "")
     internal_links = []
@@ -530,19 +536,21 @@ def fetch_url_data(url: str, texts: dict):
             alt_status = f"ALT: '{alt}'" if alt else texts["alt_missing"]
             images.append(f"{filename} ({alt_status})")
 
-    body_text = content_root.get_text("\n", strip=True) if content_root else ""
-    body_text = re.sub(r"\n{3,}", "\n\n", body_text)
+    full_body_text = content_root.get_text("\n", strip=True) if content_root else ""
+    full_body_text = re.sub(r"\n{3,}", "\n\n", full_body_text)
+    word_count = len(re.findall(r"\b\w+\b", full_body_text))
 
     return {
         "title": title,
         "meta_desc": meta_desc,
         "author": author_info,
         "headings": headings,
+        "heading_counts": heading_counts,
         "internal_links": internal_links[:30],
         "external_links": external_links[:20],
         "images": images[:20],
-        "body_text": body_text[:12000],
-        "debug": debug_info,
+        "word_count": word_count,
+        "body_text": full_body_text[:25000],
     }
 
 
@@ -607,12 +615,16 @@ if submitted:
         int_links_block = "\n".join(data["internal_links"]) or "-"
         ext_links_block = "\n".join(data["external_links"]) or "-"
         images_block = "\n".join(data["images"]) or "-"
+        hc = data["heading_counts"]
 
         with st.expander(t["expander_title"]):
-            st.caption(str(data["debug"]))
             st.markdown(f"**{t['label_title']}:** {data['title'] or '-'}")
             st.markdown(f"**{t['label_meta']}:** {data['meta_desc'] or '-'}")
             st.markdown(f"**{t['label_author']}:** {data['author']}")
+            st.caption(
+                f"Wörter (extrahierter Bereich): {data['word_count']} | "
+                f"H1: {hc['H1']}, H2: {hc['H2']}, H3: {hc['H3']}, H4: {hc['H4']}"
+            )
             st.markdown(
                 f"**{t['label_headings']}:**\n```text\n"
                 + headings_block
@@ -631,13 +643,16 @@ if submitted:
             )
 
         context = f"""
+        - Source: Live URL
         - Language: {lang}
         - URL: {url_input}
         - Title: {data['title']}
         - Meta-Description: {data['meta_desc']}
         - Author: {data['author']}
+        - Extracted Word Count: {data['word_count']}
+        - Heading Counts: H1={hc['H1']}, H2={hc['H2']}, H3={hc['H3']}, H4={hc['H4']}
         - Focus Keyword/Region: {keyword}
-        - Headings (H1–H3):
+        - Headings (H1–H4):
 {headings_block}
         - Internal Links:
 {int_links_block}
@@ -645,7 +660,7 @@ if submitted:
 {ext_links_block}
         - Images (Filename & Alt Text):
 {images_block}
-        - Article Text:
+        - Article Text (up to 25,000 chars):
 {data['body_text']}
         """
     else:
@@ -663,13 +678,16 @@ if submitted:
         if not article_text.strip():
             st.warning(t["text_warning"])
             st.stop()
+        word_count = len(re.findall(r"\b\w+\b", article_text))
         context = f"""
+        - Source: Draft / Editor / File
         - Language: {lang}
         - Meta-Description: {meta_desc}
         - Author: {t['author_draft_missing']}
+        - Word Count: {word_count}
         - Focus Keyword/Region: {keyword}
         - Article Text (HTML from rich editor or uploaded file):
-{article_text[:12000]}
+{article_text[:25000]}
         """
 
     api_key = st.secrets.get("GEMINI_API_KEY", "").strip()
@@ -699,9 +717,12 @@ if submitted:
     {context}
 
     Wichtige Prüfhinweise:
-    - Am Ende des HTML-Textes können gelegentlich Teaser-Überschriften für „Passende Artikel“, „Weitere Events“ oder ähnliche Empfehlungsboxen stehen. Werte diese NICHT als Fehler in der H1–H3-Hierarchie des eigentlichen Artikels.
-    - Prüfe explizit, ob ein Autorenname bzw. Autorenprofil vorhanden ist (E-E-A-T). Falls fehlend („{t['not_found']}“), kritisiere das klar als fehlendes Vertrauenssignal.
-    - Prüfe bei den Bildern explizit (sofern Bilddaten vorhanden sind), ob ein Alt-Text existiert und ob die Dateinamen sprechend/SEO-freundlich sind (keine IMG_1234, Screenshot_... o. Ä.).
+    - Konzentriere dich strikt auf das, was ABSOLUT nicht stimmt (kritische Blocker, keine Kleinigkeiten oder Schönheitsfehler).
+    - Bewerte die Artikellänge anhand von `Extracted Word Count` / `Word Count`. Behaupte NIEMALS „Thin Content“, wenn die Wortzahl hoch ist; wenn der Text durch den Extraktor abgeschnitten wurde, erwähne das als Messgrenze statt als Artikelmangel.
+    - Am Ende des HTML-Textes können Teaser-Überschriften für „Passende Artikel“, „Weitere Events“ o. Ä. stehen. Werte diese NICHT als Fehler in der Überschriften-Hierarchie des eigentlichen Artikels.
+    - Prüfe explizit, ob ein Autorenname bzw. Autorenprofil vorhanden ist (E-E-A-T). Falls fehlend („{t['not_found']}“), kritisiere das klar.
+    - Prüfe Ankertexte interner Links auf generische Phrasen wie „mehr lesen“ oder „hier“.
+    - Prüfe bei den Bildern explizit (sofern Bilddaten vorhanden sind), ob ein Alt-Text existiert und ob die Dateinamen sprechend/SEO-freundlich sind.
 
     Gliedere dein Feedback in genau diese 5 Überschriften (exakt in {t["output_lang"]} übernehmen):
 {sections_block}
