@@ -77,9 +77,7 @@ UI_TEXTS = {
         "sections": [
             "1. Ampel (Grün / Gelb / Rot) + kurze Begründung",
             (
-                "2. Kritische Verstöße (nur was absolut nicht stimmt – konkret"
-                " zitieren, inkl. Entitäten, semantischem Rauschen, Bildern &"
-                " Autorenprofil)"
+                "2. Kritische Verstöße"
             ),
             "3. Überschriften-Struktur (H1–H4) inkl. Verbesserungsvorschlägen",
             "4. Interne & externe Verlinkung inkl. konkreter Link-Ideen",
