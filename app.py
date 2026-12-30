@@ -64,7 +64,6 @@ UI_TEXTS = {
         "label_meta": "Meta-Description",
         "label_author": "Autor",
         "label_headings": "Überschriften",
-        "label_all_headings": "Alle Überschriften auf der Seite",
         "label_internal_links": "Interne Links",
         "label_images": "Bilder",
         "alt_missing": "ALT: FEHLT!",
@@ -131,7 +130,6 @@ UI_TEXTS = {
         "label_meta": "Meta description",
         "label_author": "Autor",
         "label_headings": "Nadpisy",
-        "label_all_headings": "Všechny nadpisy na stránce",
         "label_internal_links": "Interní odkazy",
         "label_images": "Obrázky",
         "alt_missing": "ALT: CHYBÍ!",
@@ -198,7 +196,6 @@ UI_TEXTS = {
         "label_meta": "Meta description",
         "label_author": "Autor",
         "label_headings": "Nagłówki",
-        "label_all_headings": "Wszystkie nagłówki na stronie",
         "label_internal_links": "Linki wewnętrzne",
         "label_images": "Obrazy",
         "alt_missing": "ALT: BRAK!",
@@ -269,7 +266,6 @@ UI_TEXTS = {
         "label_meta": "Meta description",
         "label_author": "Author",
         "label_headings": "Headings",
-        "label_all_headings": "All headings on page",
         "label_internal_links": "Internal links",
         "label_images": "Images",
         "alt_missing": "ALT: MISSING!",
@@ -453,7 +449,6 @@ def fetch_url_data(url: str, texts: dict):
     meta_tag = soup.find("meta", attrs={"name": "description"})
     meta_desc = (meta_tag.get("content") or "").strip() if meta_tag else ""
 
-    # Kandidaten sammeln: NICHT blind den ersten <article> nehmen (kann Teaser-Karte sein)
     candidates = []
     for sel in [
         soup.find_all("article"),
@@ -508,19 +503,6 @@ def fetch_url_data(url: str, texts: dict):
             if text and key not in seen_headings:
                 seen_headings.add(key)
                 headings.append(f"{h.name.upper()}: {text}")
-
-    # Alle Überschriften auf der gesamten Seite (für Diagnose & Vollständigkeit)
-    all_headings = []
-    seen_all = set()
-    content_descendants = set(content_root.descendants) if content_root else set()
-    if soup.body:
-        for h in soup.body.find_all(["h1", "h2", "h3", "h4", "h5", "h6"]):
-            text = re.sub(r"\s+", " ", h.get_text(" ", strip=True)).strip()
-            key = (h.name.upper(), text)
-            if text and key not in seen_all:
-                seen_all.add(key)
-                loc = "in content" if h in content_descendants else "outside"
-                all_headings.append(f"{h.name.upper()} [{loc}]: {text}")
 
     heading_counts = {
         tag: sum(1 for item in headings if item.startswith(f"{tag}:"))
@@ -589,7 +571,6 @@ def fetch_url_data(url: str, texts: dict):
         "meta_desc": meta_desc,
         "author": author_info,
         "headings": headings,
-        "all_headings": all_headings,
         "heading_counts": heading_counts,
         "internal_links": internal_links[:30],
         "external_links": external_links[:20],
@@ -657,7 +638,6 @@ if submitted:
             st.stop()
 
         headings_block = "\n".join(data["headings"]) or "-"
-        all_headings_block = "\n".join(data["all_headings"]) or "-"
         int_links_block = "\n".join(data["internal_links"]) or "-"
         ext_links_block = "\n".join(data["external_links"]) or "-"
         images_block = "\n".join(data["images"]) or "-"
@@ -674,12 +654,6 @@ if submitted:
             st.markdown(
                 f"**{t['label_headings']}:**\n```text\n"
                 + headings_block
-                + "\n```"
-            )
-            st.markdown(
-                f"**{t['label_all_headings']}"
-                f" ({len(data['all_headings'])}):**\n```text\n"
-                + all_headings_block
                 + "\n```"
             )
             st.markdown(
@@ -706,8 +680,6 @@ if submitted:
         - Focus Keyword/Region: {keyword}
         - Headings (Content Container):
 {headings_block}
-        - All Headings on Page:
-{all_headings_block}
         - Internal Links:
 {int_links_block}
         - External Links:
