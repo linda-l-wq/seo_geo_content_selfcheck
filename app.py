@@ -58,12 +58,13 @@ UI_TEXTS = {
         "missing_key": "GEMINI_API_KEY fehlt in den Streamlit Secrets.",
         "spinner": "Prüfe Artikel …",
         "expander_title": (
-            "Ausgelesene Struktur anzeigen (H1–H4, Autor, Bilder & Links)"
+            "Ausgelesene Struktur anzeigen (H1–H6, Autor, Bilder & Links)"
         ),
         "label_title": "Title",
         "label_meta": "Meta-Description",
         "label_author": "Autor",
         "label_headings": "Überschriften",
+        "label_all_headings": "Alle Überschriften auf der Seite",
         "label_internal_links": "Interne Links",
         "label_images": "Bilder",
         "alt_missing": "ALT: FEHLT!",
@@ -124,12 +125,13 @@ UI_TEXTS = {
         "missing_key": "V Streamlit Secrets chybí GEMINI_API_KEY.",
         "spinner": "Kontroluji článek …",
         "expander_title": (
-            "Zobrazit načtenou strukturu (H1–H4, autor, obrázky a odkazy)"
+            "Zobrazit načtenou strukturu (H1–H6, autor, obrázky a odkazy)"
         ),
         "label_title": "Title",
         "label_meta": "Meta description",
         "label_author": "Autor",
         "label_headings": "Nadpisy",
+        "label_all_headings": "Všechny nadpisy na stránce",
         "label_internal_links": "Interní odkazy",
         "label_images": "Obrázky",
         "alt_missing": "ALT: CHYBÍ!",
@@ -190,12 +192,13 @@ UI_TEXTS = {
         "missing_key": "Brak GEMINI_API_KEY w Streamlit Secrets.",
         "spinner": "Sprawdzam artykuł …",
         "expander_title": (
-            "Pokaż odczytaną strukturę (H1–H4, autor, obrazy i linki)"
+            "Pokaż odczytaną strukturę (H1–H6, autor, obrazy i linki)"
         ),
         "label_title": "Title",
         "label_meta": "Meta description",
         "label_author": "Autor",
         "label_headings": "Nagłówki",
+        "label_all_headings": "Wszystkie nagłówki na stronie",
         "label_internal_links": "Linki wewnętrzne",
         "label_images": "Obrazy",
         "alt_missing": "ALT: BRAK!",
@@ -260,12 +263,13 @@ UI_TEXTS = {
         "missing_key": "GEMINI_API_KEY is missing in Streamlit Secrets.",
         "spinner": "Checking article …",
         "expander_title": (
-            "Show extracted structure (H1–H4, author, images & links)"
+            "Show extracted structure (H1–H6, author, images & links)"
         ),
         "label_title": "Title",
         "label_meta": "Meta description",
         "label_author": "Author",
         "label_headings": "Headings",
+        "label_all_headings": "All headings on page",
         "label_internal_links": "Internal links",
         "label_images": "Images",
         "alt_missing": "ALT: MISSING!",
@@ -384,6 +388,13 @@ def _decode_response_html(resp: requests.Response) -> str:
     return resp.content.decode(resp.encoding or "utf-8", errors="replace")
 
 
+def _class_str(el) -> str:
+    raw = el.attrs.get("class") if getattr(el, "attrs", None) else None
+    if isinstance(raw, list):
+        return " ".join(str(x) for x in raw).lower()
+    return str(raw or "").lower()
+
+
 def fetch_url_data(url: str, texts: dict):
     headers = {
         "User-Agent": "Mozilla/5.0 (compatible; 3magSEOCheck/1.0)",
@@ -442,46 +453,77 @@ def fetch_url_data(url: str, texts: dict):
     meta_tag = soup.find("meta", attrs={"name": "description"})
     meta_desc = (meta_tag.get("content") or "").strip() if meta_tag else ""
 
-    containers = [
-        c
-        for c in [
-            soup.find("article"),
-            soup.find("main"),
-            soup.find(attrs={"role": "main"}),
-            soup.body,
-        ]
-        if c is not None
-    ]
+    # Kandidaten sammeln: NICHT blind den ersten <article> nehmen (kann Teaser-Karte sein)
+    candidates = []
+    for sel in [
+        soup.find_all("article"),
+        soup.find_all("main"),
+        soup.find_all(attrs={"role": "main"}),
+        soup.find_all(
+            class_=lambda c: c
+            and any(
+                k in (
+                    " ".join(c).lower()
+                    if isinstance(c, list)
+                    else str(c).lower()
+                )
+                for k in [
+                    "entry-content",
+                    "post-content",
+                    "article-content",
+                    "article-body",
+                    "prose",
+                ]
+            )
+        ),
+    ]:
+        candidates.extend(sel)
+    if soup.body:
+        candidates.append(soup.body)
+
     content_root = soup.body
-    for c in containers:
-        if c.find_all(["h1", "h2", "h3", "h4"]):
+    best_score = -1
+    for c in candidates:
+        if c is None:
+            continue
+        text_len = len(re.sub(r"\s+", " ", c.get_text(" ", strip=True)))
+        h_count = len(c.find_all(["h1", "h2", "h3", "h4"]))
+        cls = _class_str(c)
+        teaser_penalty = (
+            0.25
+            if any(k in cls for k in ["related", "teaser", "card", "grid"])
+            else 1.0
+        )
+        score = (text_len + (h_count * 250)) * teaser_penalty
+        if h_count > 0 and score > best_score:
             content_root = c
-            break
+            best_score = score
 
     headings = []
     seen_headings = set()
-
-    # Falls H1 außerhalb von content_root liegt, zuerst erfassen
-    if soup.body and content_root is not soup.body:
-        outside_h1 = soup.body.find("h1")
-        if outside_h1 and outside_h1.find_parent() != content_root:
-            h1_text = re.sub(
-                r"\s+", " ", outside_h1.get_text(" ", strip=True)
-            ).strip()
-            if h1_text:
-                seen_headings.add(("H1", h1_text))
-                headings.append(f"H1 (outside main): {h1_text}")
-
     if content_root:
-        for h in content_root.find_all(["h1", "h2", "h3", "h4"]):
+        for h in content_root.find_all(["h1", "h2", "h3", "h4", "h5", "h6"]):
             text = re.sub(r"\s+", " ", h.get_text(" ", strip=True)).strip()
             key = (h.name.upper(), text)
             if text and key not in seen_headings:
                 seen_headings.add(key)
                 headings.append(f"{h.name.upper()}: {text}")
 
+    # Alle Überschriften auf der gesamten Seite (für Diagnose & Vollständigkeit)
+    all_headings = []
+    seen_all = set()
+    content_descendants = set(content_root.descendants) if content_root else set()
+    if soup.body:
+        for h in soup.body.find_all(["h1", "h2", "h3", "h4", "h5", "h6"]):
+            text = re.sub(r"\s+", " ", h.get_text(" ", strip=True)).strip()
+            key = (h.name.upper(), text)
+            if text and key not in seen_all:
+                seen_all.add(key)
+                loc = "in content" if h in content_descendants else "outside"
+                all_headings.append(f"{h.name.upper()} [{loc}]: {text}")
+
     heading_counts = {
-        tag: sum(1 for item in headings if item.startswith(f"{tag}:") or item.startswith(f"{tag} "))
+        tag: sum(1 for item in headings if item.startswith(f"{tag}:"))
         for tag in ["H1", "H2", "H3", "H4"]
     }
 
@@ -536,7 +578,9 @@ def fetch_url_data(url: str, texts: dict):
             alt_status = f"ALT: '{alt}'" if alt else texts["alt_missing"]
             images.append(f"{filename} ({alt_status})")
 
-    full_body_text = content_root.get_text("\n", strip=True) if content_root else ""
+    full_body_text = (
+        content_root.get_text("\n", strip=True) if content_root else ""
+    )
     full_body_text = re.sub(r"\n{3,}", "\n\n", full_body_text)
     word_count = len(re.findall(r"\b\w+\b", full_body_text))
 
@@ -545,6 +589,7 @@ def fetch_url_data(url: str, texts: dict):
         "meta_desc": meta_desc,
         "author": author_info,
         "headings": headings,
+        "all_headings": all_headings,
         "heading_counts": heading_counts,
         "internal_links": internal_links[:30],
         "external_links": external_links[:20],
@@ -612,6 +657,7 @@ if submitted:
             st.stop()
 
         headings_block = "\n".join(data["headings"]) or "-"
+        all_headings_block = "\n".join(data["all_headings"]) or "-"
         int_links_block = "\n".join(data["internal_links"]) or "-"
         ext_links_block = "\n".join(data["external_links"]) or "-"
         images_block = "\n".join(data["images"]) or "-"
@@ -628,6 +674,12 @@ if submitted:
             st.markdown(
                 f"**{t['label_headings']}:**\n```text\n"
                 + headings_block
+                + "\n```"
+            )
+            st.markdown(
+                f"**{t['label_all_headings']}"
+                f" ({len(data['all_headings'])}):**\n```text\n"
+                + all_headings_block
                 + "\n```"
             )
             st.markdown(
@@ -652,8 +704,10 @@ if submitted:
         - Extracted Word Count: {data['word_count']}
         - Heading Counts: H1={hc['H1']}, H2={hc['H2']}, H3={hc['H3']}, H4={hc['H4']}
         - Focus Keyword/Region: {keyword}
-        - Headings (H1–H4):
+        - Headings (Content Container):
 {headings_block}
+        - All Headings on Page:
+{all_headings_block}
         - Internal Links:
 {int_links_block}
         - External Links:
@@ -718,7 +772,7 @@ if submitted:
 
     Wichtige Prüfhinweise:
     - Konzentriere dich strikt auf das, was ABSOLUT nicht stimmt (kritische Blocker, keine Kleinigkeiten oder Schönheitsfehler).
-    - Bewerte die Artikellänge anhand von `Extracted Word Count` / `Word Count`. Behaupte NIEMALS „Thin Content“, wenn die Wortzahl hoch ist; wenn der Text durch den Extraktor abgeschnitten wurde, erwähne das als Messgrenze statt als Artikelmangel.
+    - Harte Wortzahl-Regel: Ist `Extracted Word Count` >= 600 (oder `Word Count` >= 600), bewerte den Artikel NIEMALS als „Thin Content“. Nenne Längenkritik nur, wenn die gemessene Wortzahl unter 400 liegt oder eine explizite Mindestwortzahl aus den Guidelines/Zusatzvorgaben nachweislich unterschritten wird.
     - Am Ende des HTML-Textes können Teaser-Überschriften für „Passende Artikel“, „Weitere Events“ o. Ä. stehen. Werte diese NICHT als Fehler in der Überschriften-Hierarchie des eigentlichen Artikels.
     - Prüfe explizit, ob ein Autorenname bzw. Autorenprofil vorhanden ist (E-E-A-T). Falls fehlend („{t['not_found']}“), kritisiere das klar.
     - Prüfe Ankertexte interner Links auf generische Phrasen wie „mehr lesen“ oder „hier“.
