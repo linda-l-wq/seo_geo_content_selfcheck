@@ -1,6 +1,7 @@
 from pathlib import Path
 import re
 import time
+import traceback
 from urllib.parse import urlparse
 from bs4 import BeautifulSoup
 from docx import Document
@@ -381,10 +382,11 @@ def fetch_url_data(url: str, texts: dict):
         author_info = meta_author["content"].strip()
     else:
         for script in soup.find_all("script", type="application/ld+json"):
-            if script.string and '"author"' in script.string.lower():
+            script_text = script.string or ""
+            if '"author"' in script_text.lower():
                 match = re.search(
                     r'"author"\s*:\s*\{[^}]*"name"\s*:\s*"([^"]+)"',
-                    script.string,
+                    script_text,
                 )
                 if match:
                     author_info = (
@@ -411,7 +413,7 @@ def fetch_url_data(url: str, texts: dict):
         "comments",
     ]
     for el in list(soup.find_all(True)):
-        classes = " ".join(el.get("class", [])).lower()
+        classes = " ".join(el.get("class") or []).lower()
         el_id = (el.get("id") or "").lower()
         if any(k in classes or k in el_id for k in noise_keywords):
             el.decompose()
@@ -420,7 +422,7 @@ def fetch_url_data(url: str, texts: dict):
         author_el = soup.find(
             class_=lambda c: c
             and any(
-                k in (" ".join(c).lower() if isinstance(c, list) else c.lower())
+                k in (" ".join(c).lower() if isinstance(c, list) else str(c).lower())
                 for k in ["author", "byline", "autor"]
             )
         )
@@ -431,7 +433,7 @@ def fetch_url_data(url: str, texts: dict):
 
     title = soup.title.get_text(strip=True) if soup.title else ""
     meta_tag = soup.find("meta", attrs={"name": "description"})
-    meta_desc = meta_tag.get("content", "").strip() if meta_tag else ""
+    meta_desc = (meta_tag.get("content") or "").strip() if meta_tag else ""
 
     main = soup.find("article") or soup.find("main") or soup.body
 
@@ -447,7 +449,7 @@ def fetch_url_data(url: str, texts: dict):
     external_links = []
     if main:
         for a in main.find_all("a", href=True):
-            href = a["href"].strip()
+            href = (a.get("href") or "").strip()
             anchor = a.get_text(" ", strip=True) or "[no anchor]"
             parsed_href = urlparse(href)
             if href.startswith("/") or (
@@ -536,6 +538,7 @@ if submitted:
             data = fetch_url_data(url_input.strip(), t)
         except Exception as e:
             st.error(f"{t['url_error']}: {e}")
+            st.code(traceback.format_exc())
             st.stop()
 
         headings_block = "\n".join(data["headings"]) or "-"
