@@ -398,13 +398,21 @@ def fetch_url_data(url: str, texts: dict):
     resp.raise_for_status()
     html_text = _decode_response_html(resp)
     soup = BeautifulSoup(html_text, "html.parser")
+
     debug_info = {
-    "html_len": len(html_text),
-    "raw_headings": len(soup.find_all(["h1", "h2", "h3"])),
-    "raw_links": len(soup.find_all("a")),
-    "raw_imgs": len(soup.find_all("img")),
-    "body_preview": (soup.body.get_text(" ", strip=True)[:300] if soup.body else ""),
-}
+        "status_code": resp.status_code,
+        "final_url": resp.url,
+        "encoding": resp.encoding,
+        "html_len": len(html_text),
+        "raw_headings": len(soup.find_all(["h1", "h2", "h3"])),
+        "raw_links": len(soup.find_all("a")),
+        "raw_imgs": len(soup.find_all("img")),
+        "body_preview": (
+            re.sub(r"\s+", " ", soup.body.get_text(" ", strip=True))[:300]
+            if soup.body
+            else ""
+        ),
+    }
 
     author_info = texts["not_found"]
     meta_author = soup.find("meta", attrs={"name": "author"})
@@ -479,7 +487,6 @@ def fetch_url_data(url: str, texts: dict):
         or soup.body
     )
 
-    # Fallback, falls <article>/<main> nur wenig Inhalt oder keine H1/H2 enthält
     candidate_containers = [c for c in [main, soup.body] if c is not None]
     content_root = main
     if main is not None and soup.body is not None and main is not soup.body:
@@ -513,7 +520,10 @@ def fetch_url_data(url: str, texts: dict):
             if not href or href.startswith(("#", "mailto:", "tel:", "javascript:")):
                 continue
             abs_href = urljoin(url, href)
-            anchor = re.sub(r"\s+", " ", a.get_text(" ", strip=True)).strip() or "[no anchor]"
+            anchor = (
+                re.sub(r"\s+", " ", a.get_text(" ", strip=True)).strip()
+                or "[no anchor]"
+            )
             if abs_href in seen_links:
                 continue
             seen_links.add(abs_href)
@@ -561,6 +571,7 @@ def fetch_url_data(url: str, texts: dict):
         "external_links": external_links[:20],
         "images": images[:20],
         "body_text": body_text[:12000],
+        "debug": debug_info,
     }
 
 
@@ -627,6 +638,7 @@ if submitted:
         images_block = "\n".join(data["images"]) or "-"
 
         with st.expander(t["expander_title"]):
+            st.caption(str(data["debug"]))
             st.markdown(f"**{t['label_title']}:** {data['title'] or '-'}")
             st.markdown(f"**{t['label_meta']}:** {data['meta_desc'] or '-'}")
             st.markdown(f"**{t['label_author']}:** {data['author']}")
