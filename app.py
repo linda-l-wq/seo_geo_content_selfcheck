@@ -11,7 +11,7 @@ import streamlit as st
 import streamlit.components.v1 as components
 
 st.set_page_config(
-    page_title="3mag SEO & GEO Check",
+    page_title="SEO & GEO Check",
     page_icon="✅",
     layout="centered",
 )
@@ -362,8 +362,16 @@ def parse_docx(uploaded_file) -> str:
 
 
 def fetch_url_data(url: str, texts: dict):
-    headers = {"User-Agent": "Mozilla/5.0 (compatible; 3magSEOCheck/1.0)"}
-    resp = requests.get(url, headers=headers, timeout=15)
+    headers = {
+        "User-Agent": "Mozilla/5.0 (compatible; 3magSEOCheck/1.0)",
+        "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+    }
+    resp = requests.get(
+        url,
+        headers=headers,
+        timeout=15,
+        allow_redirects=True,
+    )
     resp.raise_for_status()
     soup = BeautifulSoup(resp.text, "html.parser")
 
