@@ -398,6 +398,13 @@ def fetch_url_data(url: str, texts: dict):
     resp.raise_for_status()
     html_text = _decode_response_html(resp)
     soup = BeautifulSoup(html_text, "html.parser")
+    debug_info = {
+    "html_len": len(html_text),
+    "raw_headings": len(soup.find_all(["h1", "h2", "h3"])),
+    "raw_links": len(soup.find_all("a")),
+    "raw_imgs": len(soup.find_all("img")),
+    "body_preview": (soup.body.get_text(" ", strip=True)[:300] if soup.body else ""),
+}
 
     author_info = texts["not_found"]
     meta_author = soup.find("meta", attrs={"name": "author"})
